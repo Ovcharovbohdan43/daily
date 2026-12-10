@@ -1,0 +1,12 @@
+project_id = "daily-planner"
+
+[functions.parse-tasks]
+# The app authenticates with its own token (x-planner-token), not a Supabase user JWT.
+verify_jwt = false
+
+[functions.delete-account]
+# The function checks the user's token itself (works with the new publishable/secret keys).
+verify_jwt = false
+
+[functions.whoami]
+verify_jwt = false

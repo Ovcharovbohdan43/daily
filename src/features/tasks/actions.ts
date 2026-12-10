@@ -1,0 +1,59 @@
+import { tr } from '@/i18n';
+import { showToast } from '@/lib/toast';
+import { formatWhen } from '@/lib/dates';
+
+import { ActionSheetIOS } from 'react-native';
+
+import { completeTask, deleteTask, getTask, moveTasks, reopenTask, restoreSnapshot, snapshotTask, snoozeTask, type MoveTarget } from './repository';
+import type { Task } from './types';
+
+/**
+ * User-facing actions = repository call + «Отменить» toast.
+ * Screens use these instead of raw repository calls so every destructive tap is reversible.
+ */
+async function withUndo(id: string, run: () => Promise<void>, message: (after: Awaited<ReturnType<typeof getTask>>) => string) {
+  const before = await snapshotTask(id);
+  await run();
+  const after = await getTask(id);
+  showToast(message(after), before ? () => restoreSnapshot(before) : undefined);
+}
+
+export function completeWithUndo(id: string) {
+  return withUndo(
+    id,
+    () => completeTask(id),
+    (after) => (after && after.doneAt == null && after.remindAt ? tr().toast.doneNext(formatWhen(after.remindAt)) : tr().toast.done),
+  );
+}
+
+export function reopenWithUndo(id: string) {
+  return withUndo(id, () => reopenTask(id), () => tr().toast.reopened);
+}
+
+export function snoozeWithUndo(id: string, until: number) {
+  return withUndo(id, () => snoozeTask(id, until), () => tr().toast.snoozed(formatWhen(until)));
+}
+
+export function deleteWithUndo(id: string) {
+  return withUndo(id, () => deleteTask(id), () => tr().toast.deleted);
+}
+
+/** «Перенести» for a group of overdue tasks: one sheet, one transaction, one undo. */
+export function askMoveOverdue(tasks: Task[]) {
+  const t = tr();
+  if (tasks.length === 0) return;
+  const targets: MoveTarget[] = ['today', 'tomorrow', 'notime'];
+  const options = [t.triage.today, t.triage.tomorrow, t.triage.noTime, t.common.cancel];
+  ActionSheetIOS.showActionSheetWithOptions(
+    { title: t.triage.title(tasks.length), options, cancelButtonIndex: options.length - 1 },
+    async (i) => {
+      const target = targets[i];
+      if (!target) return;
+      const before = (await Promise.all(tasks.map((x) => snapshotTask(x.id)))).filter((s) => s != null);
+      await moveTasks(tasks, target);
+      showToast(tr().triage.done(tasks.length), async () => {
+        for (const s of before) await restoreSnapshot(s);
+      });
+    },
+  );
+}
