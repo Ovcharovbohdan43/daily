@@ -50,7 +50,7 @@ export default function SettingsScreen() {
 
   const doExport = () => {
     const options = [t.backup.withPhotos, t.backup.withoutPhotos, t.common.cancel];
-    ActionSheetIOS.showActionSheetWithOptions({ title: t.backup.exportTitle, options, cancelButtonIndex: 2 }, async (i) => {
+    ActionSheetIOS.showActionSheetWithOptions({ title: t.backup.exportTitle, message: t.backup.privacy, options, cancelButtonIndex: 2 }, async (i) => {
       if (i === 2) return;
       setBusy(true);
       try {

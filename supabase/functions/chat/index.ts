@@ -1,6 +1,6 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
-import { adminClient, isPro, json, userFromRequest } from '../_shared/auth.ts';
+import { adminClient, isEvalRequest, isPro, json, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
 import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
 
 /**
@@ -22,7 +22,12 @@ import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
  *     20261211120000_chat_usage.sql and 20261212120000_chat_usage_remaining.sql):
  *     CHAT_DAILY_TURNS_FREE / CHAT_DAILY_TURNS_PRO. A turn, not a typed message, because a modified
  *     client could hide questions inside tool results. A turn whose model call fails is given back;
+ *   - and a daily budget of cost units (tokens weighted by price, see costUnits), so a few
+ *     oversized turns can't add up to a big bill: CHAT_DAILY_UNITS_FREE / CHAT_DAILY_UNITS_PRO;
+ *   - the request size is capped (MAX_BODY); assistant turns may hold only what the model writes
+ *     (text, thinking, tool calls) within size limits, so a client can't forge a long history;
  *   - only text and tool results from the user: no images, files or documents;
+ *     the app's <context> block is allowed once, as the first block of a message;
  *   - typed text is capped (MAX_TYPED), so whole documents cannot be pasted in;
  *   - the reply is capped (max_tokens) and the system prompt keeps the topic to plans and memory.
  *
@@ -33,11 +38,12 @@ import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
  * that secret is never in the app, and eval turns do not touch any user's budget.
  *
  * Secrets: ANTHROPIC_API_KEY; optional CHAT_MODEL, CHAT_EFFORT, CHAT_DAILY_TURNS_FREE,
- * CHAT_DAILY_TURNS_PRO, CHAT_CACHE_TTL, PLANNER_TOKEN.
+ * CHAT_DAILY_TURNS_PRO, CHAT_DAILY_UNITS_FREE, CHAT_DAILY_UNITS_PRO, CHAT_CACHE_TTL, PLANNER_TOKEN.
  */
 const MODEL = Deno.env.get('CHAT_MODEL') ?? 'claude-opus-5-5';
 const EFFORT = (Deno.env.get('CHAT_EFFORT') ?? 'low') as 'low' | 'medium' | 'high';
-const MAX_BODY = 600_000;
+/** A long chat with tool rounds stays well under this; the app starts a new chat after a pause. */
+const MAX_BODY = 300_000;
 const MAX_MESSAGES = 240;
 /** What a user may type in one message (the app stops at 2000; a little slack for its trimming). */
 const MAX_TYPED = 2200;
@@ -47,6 +53,12 @@ const MAX_CONTEXT = 16_000;
 const MAX_TOOL_RESULT = 40_000;
 const DAILY_FREE = Number(Deno.env.get('CHAT_DAILY_TURNS_FREE') ?? 60);
 const DAILY_PRO = Number(Deno.env.get('CHAT_DAILY_TURNS_PRO') ?? 300);
+/** Daily cost units (see costUnits). An ordinary turn is ~5-10k; the free budget is ~60 such turns. */
+const UNITS_FREE = Number(Deno.env.get('CHAT_DAILY_UNITS_FREE') ?? 800_000);
+const UNITS_PRO = Number(Deno.env.get('CHAT_DAILY_UNITS_PRO') ?? 4_000_000);
+/** One assistant text block / tool call input, as the model writes them for a phone reply. */
+const MAX_ASSISTANT_TEXT = 12_000;
+const MAX_TOOL_INPUT = 8_000;
 /**
  * Cache lifetime of the fixed prefix (tools + system prompt). It is the same for every user, so one
  * write serves everybody's requests until it expires; at 1h it stays warm between sparse chat
@@ -89,7 +101,11 @@ async function caller(req: Request): Promise<{ userId: string; pro: boolean } | 
 
 /** Takes one turn from today's budget: the turns left after it, or -1 when used up. Throws when the database is not migrated. */
 async function takeTurn(userId: string, pro: boolean): Promise<number> {
-  const { data, error } = await adminClient().rpc('chat_take', { p_user: userId, p_limit: pro ? DAILY_PRO : DAILY_FREE });
+  const { data, error } = await adminClient().rpc('chat_take_units', {
+    p_user: userId,
+    p_limit: pro ? DAILY_PRO : DAILY_FREE,
+    p_unit_limit: pro ? UNITS_PRO : UNITS_FREE,
+  });
   if (error) throw new Error(`chat_take: ${error.message}`);
   return typeof data === 'number' ? data : -1;
 }
@@ -98,6 +114,21 @@ async function takeTurn(userId: string, pro: boolean): Promise<number> {
 async function refundTurn(userId: string): Promise<void> {
   const { error } = await adminClient().rpc('chat_refund_turn', { p_user: userId });
   if (error) console.error('[quota] refund', error.message);
+}
+
+/**
+ * What a turn cost, in «input-token equivalents» at this model's prices: fresh input 1, cache
+ * writes 1.25 (5 min) or 2 (1 h; we only cache the prefix that long, so 1.25 is close enough),
+ * cache reads 0.05, output 5.
+ */
+function costUnits(m: Anthropic.Beta.BetaMessage): number {
+  const u = m.usage;
+  return Math.round(u.input_tokens + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.05 + u.output_tokens * 5);
+}
+
+async function addUnits(userId: string, m: Anthropic.Beta.BetaMessage): Promise<void> {
+  const { error } = await adminClient().rpc('chat_add_units', { p_user: userId, p_units: costUnits(m) });
+  if (error) console.error('[quota] units', error.message);
 }
 
 /** One log line per model turn: what it cost, cache hits included. Ids are shortened. */
@@ -113,11 +144,15 @@ function logUsage(userId: string | null, m: Anthropic.Beta.BetaMessage) {
       cache_read: u.cache_read_input_tokens ?? 0,
       cache_write: u.cache_creation_input_tokens ?? 0,
       out: u.output_tokens,
+      units: costUnits(m),
     }),
   );
 }
 
-type Block = { type?: unknown; text?: unknown; content?: unknown };
+type Block = { type?: unknown; text?: unknown; content?: unknown; input?: unknown };
+
+/** What the model itself writes; anything else in an «assistant» turn came from a modified client. */
+const ASSISTANT_BLOCKS = new Set(['text', 'thinking', 'redacted_thinking', 'tool_use']);
 
 /**
  * Checks what a client may send. Returns an error code or null. User turns carry only text (the
@@ -129,7 +164,17 @@ function invalid(messages: unknown[]): string | null {
     if (!m || typeof m !== 'object') return 'bad_request';
     const { role, content } = m as { role?: unknown; content?: unknown };
     if (role === 'assistant') {
-      if (typeof content !== 'string' && !Array.isArray(content)) return 'bad_request';
+      if (typeof content === 'string') {
+        if (content.length > MAX_ASSISTANT_TEXT) return 'bad_request';
+        continue;
+      }
+      if (!Array.isArray(content)) return 'bad_request';
+      for (const b of content as Block[]) {
+        if (!b || typeof b.type !== 'string' || !ASSISTANT_BLOCKS.has(b.type)) return 'bad_request';
+        if (b.type === 'text' && (typeof b.text !== 'string' || b.text.length > MAX_ASSISTANT_TEXT)) return 'bad_request';
+        if (b.type === 'tool_use' && JSON.stringify(b.input ?? null).length > MAX_TOOL_INPUT) return 'bad_request';
+        // thinking blocks carry the API's signature; the API itself rejects a forged one.
+      }
       continue;
     }
     if (role !== 'user') return 'bad_request'; // «system» turns come from this server alone
@@ -137,10 +182,11 @@ function invalid(messages: unknown[]): string | null {
     if (blocks.length === 0) return 'bad_request';
     const texts = blocks.filter((b) => b?.type === 'text');
     if (texts.length > 2) return 'bad_request';
-    for (const b of blocks) {
+    for (const [i, b] of blocks.entries()) {
       if (b?.type === 'text') {
         if (typeof b.text !== 'string') return 'bad_request';
-        const isContext = b.text.startsWith('<context>');
+        // The app's context block comes first; only there does it get the larger limit.
+        const isContext = i === 0 && texts.length === 2 && b.text.startsWith('<context>');
         if (isContext ? b.text.length > MAX_CONTEXT : b.text.length > MAX_TYPED) return isContext ? 'bad_request' : 'message_too_long';
       } else if (b?.type === 'tool_result') {
         if (typeof b.content !== 'string' || b.content.length > MAX_TOOL_RESULT) return 'bad_request';
@@ -192,8 +238,7 @@ function errorCode(e: unknown): { code: string; status: number } {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-  const evalToken = Deno.env.get('PLANNER_TOKEN');
-  const isEval = !!evalToken && req.headers.get('x-planner-token') === evalToken;
+  const isEval = isEvalRequest(req);
   let who: { userId: string; pro: boolean } | null = null;
   try {
     if (!isEval) {
@@ -205,6 +250,7 @@ Deno.serve(async (req) => {
     return json({ error: 'server_misconfigured' }, 500);
   }
 
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY) return json({ error: 'conversation_too_long' }, 413);
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json({ error: 'conversation_too_long' }, 413);
   let messages: Anthropic.Beta.BetaMessageParam[];
@@ -225,6 +271,7 @@ Deno.serve(async (req) => {
     try {
       remaining = await takeTurn(who.userId, who.pro);
       if (remaining < 0) return json({ error: 'daily_limit', remaining: 0 }, 429);
+      maybeCleanupUsage();
     } catch (e) {
       console.error('[quota]', e);
       return json({ error: 'server_misconfigured' }, 500);
@@ -241,6 +288,7 @@ Deno.serve(async (req) => {
     try {
       const response = await anthropic.beta.messages.create(params(messages));
       logUsage(userId, response);
+      if (userId) await addUnits(userId, response);
       return json({ content: response.content, stop_reason: response.stop_reason, remaining });
     } catch (e) {
       const { code, status } = await failed(e);
@@ -257,6 +305,7 @@ Deno.serve(async (req) => {
         stream.on('text', (t) => send('text', { t }));
         const final = await stream.finalMessage();
         logUsage(userId, final);
+        if (userId) await addUnits(userId, final);
         send('done', { content: final.content, stop_reason: final.stop_reason, remaining });
       } catch (e) {
         send('error', { error: (await failed(e)).code, remaining });

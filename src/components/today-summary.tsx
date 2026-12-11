@@ -1,21 +1,27 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { DAILY } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { nextReminder } from '@/features/reminders/next';
-import { doneToday } from '@/features/stats/repository';
+import { completionsByDay, doneToday, streak } from '@/features/stats/repository';
 import { useLiveQuery } from '@/features/tasks/hooks';
 import { useTheme } from '@/hooks/use-theme';
-import { useT, type Dict } from '@/i18n';
+import { useLang, useT, type Dict } from '@/i18n';
 import { formatTime } from '@/lib/dates';
 
 import { AppText } from './app-text';
 import { Countdown } from './countdown';
+import { DailyAvatar } from './daily-avatar';
 import { Icon } from './icon';
 import { ProgressRing } from './progress-ring';
 
-/** Day dashboard: progress ring, next reminder with a live countdown, overdue alert. */
+/**
+ * Day dashboard: the day card (progress ring, streak, this week at a glance), next reminder with a
+ * live countdown, overdue alert.
+ */
 export function TodaySummary({
   now,
   remaining,
@@ -38,6 +44,11 @@ export function TodaySummary({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-query when the clock or the countdown ticks
   const next = useLiveQuery(useCallback(() => nextReminder(), [now, elapsedTick]));
   const onElapsed = useCallback(() => setElapsedTick((n) => n + 1), []);
+  // Re-read when today's count changes, so today's bar and the streak move with each tick-off.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `done` is the trigger
+  const week = useLiveQuery(useCallback(() => completionsByDay(7, now), [now, done]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `done` is the trigger
+  const days = useLiveQuery(useCallback(() => streak(now), [now, done]));
   const total = done + (remaining ?? 0);
   const complete = total > 0 && done >= total;
 
@@ -54,16 +65,39 @@ export function TodaySummary({
     <View style={styles.wrap}>
       <Pressable
         onPress={() => router.push('/stats')}
-        style={({ pressed }) => [styles.card, styles.progress, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
-        <ProgressRing done={done} total={total} />
+        accessibilityRole="button"
+        accessibilityHint={t.today.stats}
+        style={({ pressed }) => [styles.card, styles.day, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}>
+        {/* A soft glow of Daily's yellow in the corner: warmth without another element. */}
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id="glow" cx="100%" cy="0%" r="75%">
+              <Stop offset="0" stopColor={DAILY.gold} stopOpacity={complete ? 0.28 : 0.14} />
+              <Stop offset="1" stopColor={DAILY.gold} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#glow)" />
+        </Svg>
+        {loaded ? (
+          <ProgressRing done={done} total={total} size={76} stroke={8} completeContent={<DailyAvatar size={52} />} />
+        ) : (
+          <View style={styles.ringSpace} />
+        )}
         <View style={styles.flex}>
-          <AppText variant="bodyStrong">{progressText(t, done, total)}</AppText>
-          <View style={styles.link}>
-            <Icon name="chart.bar.fill" size={11} color="textSecondary" />
-            <AppText variant="caption" color="textSecondary">
-              {t.today.stats}
+          <View style={styles.titleRow}>
+            <AppText variant="bodyStrong" style={styles.title} numberOfLines={1}>
+              {progressText(t, done, total)}
             </AppText>
+            {days && days > 1 ? (
+              <View style={[styles.streak, { backgroundColor: theme.surfaceMuted }]}>
+                <Icon name="flame.fill" size={11} color="warning" />
+                <AppText variant="caption" style={styles.streakText}>
+                  {days}
+                </AppText>
+              </View>
+            ) : null}
           </View>
+          <WeekBars week={week} />
         </View>
         <Icon name="chevron.right" size={13} color="textSecondary" />
       </Pressable>
@@ -72,6 +106,18 @@ export function TodaySummary({
         <Pressable
           onPress={() => router.push({ pathname: '/task/[id]', params: { id: next.task.id } })}
           style={({ pressed }) => [styles.card, styles.next, { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 }]}>
+          {/* Light from the top-left and two faint rings on the right: depth on a plain colour. */}
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs>
+              <RadialGradient id="nextGlow" cx="0%" cy="0%" r="90%">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.22} />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#nextGlow)" />
+            <Circle cx="92%" cy="50%" r="54" stroke="#FFFFFF" strokeOpacity={0.1} strokeWidth={14} fill="none" />
+            <Circle cx="92%" cy="50%" r="92" stroke="#FFFFFF" strokeOpacity={0.06} strokeWidth={10} fill="none" />
+          </Svg>
           <View style={styles.bell}>
             <Icon name="bell.fill" size={16} color="accentText" />
           </View>
@@ -81,26 +127,64 @@ export function TodaySummary({
               {next.task.title}
             </AppText>
           </View>
-          <AppText variant="bodyStrong" color="accentText">
-            {formatTime(next.at)}
-          </AppText>
+          <View style={styles.timePill}>
+            <AppText variant="bodyStrong" color="accentText" style={styles.time}>
+              {formatTime(next.at)}
+            </AppText>
+          </View>
         </Pressable>
       ) : null}
 
       {overdue > 0 ? (
         <Pressable
           onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'overdue' } })}
-          style={({ pressed }) => [styles.card, styles.alert, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
-          <Icon name="exclamationmark.circle.fill" size={18} color="danger" />
-          <AppText style={styles.flex} color="danger">
+          style={({ pressed }) => [styles.card, styles.alert, { backgroundColor: `${theme.danger}1F`, opacity: pressed ? 0.7 : 1 }]}>
+          <View style={[styles.alertIcon, { backgroundColor: theme.danger }]}>
+            <Icon name="exclamationmark" size={13} color="accentText" />
+          </View>
+          <AppText variant="bodyStrong" style={styles.flex} color="danger">
             {t.today.overdueCount(overdue)}
           </AppText>
-          <AppText variant="caption" color="textSecondary">
-            {t.today.review}
-          </AppText>
-          <Icon name="chevron.right" size={13} color="textSecondary" />
+          <View style={[styles.alertAction, { backgroundColor: theme.danger }]}>
+            <AppText variant="caption" color="accentText" style={styles.alertActionText}>
+              {t.today.review}
+            </AppText>
+          </View>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/** The last seven days as small bars; today is Daily's pink, with the weekday letters under them. */
+function WeekBars({ week }: { week: { day: number; count: number }[] | undefined }) {
+  const theme = useTheme();
+  const lang = useLang();
+  const max = Math.max(1, ...(week ?? []).map((d) => d.count));
+  return (
+    <View style={styles.week}>
+      {(week ?? Array.from({ length: 7 }, (_, i) => ({ day: i, count: 0 }))).map((d, i, all) => {
+        const today = i === all.length - 1;
+        return (
+          <View key={d.day} style={styles.weekCol}>
+            <View style={styles.weekTrack}>
+              <View
+                style={[
+                  styles.weekBar,
+                  {
+                    height: d.count > 0 ? 6 + (d.count / max) * 22 : 4,
+                    backgroundColor: d.count === 0 ? theme.surfaceMuted : today ? DAILY.pink : theme.accent,
+                    opacity: d.count === 0 || today ? 1 : 0.55,
+                  },
+                ]}
+              />
+            </View>
+            <AppText variant="caption" color={today ? 'text' : 'textSecondary'} style={[styles.weekDay, today && styles.weekToday]}>
+              {week ? new Date(d.day).toLocaleDateString(lang, { weekday: 'narrow' }) : ' '}
+            </AppText>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -115,11 +199,26 @@ function progressText(t: Dict, done: number, total: number): string {
 const styles = StyleSheet.create({
   wrap: { gap: Spacing.sm, paddingBottom: Spacing.sm },
   card: { borderRadius: Radius.lg, padding: Spacing.md },
-  progress: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  next: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: 14 },
-  bell: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  day: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg, paddingVertical: Spacing.lg, overflow: 'hidden' },
+  ringSpace: { width: 76, height: 76 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  title: { flexShrink: 1, fontSize: 19 },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.pill },
+  streakText: { fontWeight: '700' },
+  week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.sm, maxWidth: 220 },
+  weekCol: { alignItems: 'center', gap: 3, width: 18 },
+  weekTrack: { height: 28, justifyContent: 'flex-end' },
+  weekBar: { width: 8, borderRadius: 4 },
+  weekDay: { fontSize: 11, lineHeight: 13 },
+  weekToday: { fontWeight: '700' },
+  next: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.lg, overflow: 'hidden' },
+  bell: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  timePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.pill, backgroundColor: 'rgba(255,255,255,0.2)' },
+  time: { fontVariant: ['tabular-nums'] },
+  alertIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  alertAction: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill },
+  alertActionText: { fontWeight: '700' },
   nextLabel: { opacity: 0.9 },
   alert: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   flex: { flex: 1, gap: 2 },
 });

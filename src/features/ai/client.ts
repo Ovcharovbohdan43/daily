@@ -13,7 +13,7 @@ import { buildContext, toDrafts, type DraftTask } from './drafts';
 const URL_ = process.env.EXPO_PUBLIC_AI_URL ?? '';
 const TIMEOUT_MS = 60_000;
 
-export type AiErrorCode = 'not_configured' | 'offline' | 'unauthorized' | 'signin_required' | 'failed';
+export type AiErrorCode = 'not_configured' | 'offline' | 'unauthorized' | 'signin_required' | 'daily_limit' | 'failed';
 
 export class AiError extends Error {
   constructor(
@@ -78,6 +78,7 @@ export async function parseWithAi(
   }
   const transcript = typeof data.transcript === 'string' ? data.transcript : (input.text ?? '');
   if (res.status === 401) throw new AiError('signin_required');
+  if (data.error === 'daily_limit') throw new AiError('daily_limit', transcript);
   if (!res.ok) throw new AiError('failed', transcript, `HTTP ${res.status} ${data.error ?? ''}`.trim());
   const drafts = toDrafts(data.tasks, lists.map((l) => l.id));
   const fallback = defaultList && defaultList !== 'inbox' && lists.some((l) => l.id === defaultList) ? defaultList : null;
@@ -120,6 +121,7 @@ export async function transcribeAudio(audioUri: string): Promise<string> {
     // non-JSON error page
   }
   if (res.status === 401) throw new AiError('signin_required');
+  if (data.error === 'daily_limit') throw new AiError('daily_limit');
   if (!res.ok) throw new AiError('failed', '', `HTTP ${res.status} ${data.error ?? ''}`.trim());
   return typeof data.transcript === 'string' ? data.transcript.trim() : '';
 }

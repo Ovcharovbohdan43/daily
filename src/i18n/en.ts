@@ -102,6 +102,7 @@ export const en: Dict = {
     done: (n: number) => `Moved: ${n}`,
   },
   backup: {
+    privacy: "The file includes Daily's memory too. Keep it like a personal document and don't share it.",
     section: 'Backup',
     export: 'Save a backup',
     import: 'Restore from backup',
@@ -168,6 +169,7 @@ export const en: Dict = {
     next: 'Next',
     overdueCount: (n: number) => `Overdue: ${n}`,
     review: 'Review',
+    timelineEmpty: 'No timed tasks today',
     overdueSuffix: 'overdue',
   },
   upcoming: {
@@ -388,6 +390,8 @@ export const en: Dict = {
     },
   },
   ai: {
+    dailyLimit: 'Daily limit reached',
+    dailyLimitHint: 'Voice and text parsing will work again tomorrow. You can still type the task.',
     parse: 'Split into tasks',
     micHint: 'Tap and speak freely: several things in a row, with dates and details',
     recording: (time: string) => `Recording ${time}. Tap to finish`,
@@ -493,7 +497,7 @@ export const en: Dict = {
   celebrate: { title: 'All done', hint: 'Every task for today is closed' },
   keyboard: { hide: 'Hide keyboard' },
   addGroups: { when: 'Remind me', list: 'List', more: 'More' },
-  doneToday: { title: (n: number) => `Done today · ${n}` },
+  doneToday: { label: 'Done today', title: (n: number) => `Done today · ${n}` },
   chat: {
     title: 'Daily',
     placeholder: 'Ask Daily or tell it what to do',

@@ -49,3 +49,15 @@ export const Slides = {
     require('@/assets/images/slides/assistant-5.webp'),
   ] as ImageSource[],
 };
+
+/** Daily sitting on the left and looking up-right: the task input goes where he looks. */
+export const AddScene = require('@/assets/images/scenes/add.webp') as ImageSource;
+export const ADD_SCENE_RATIO = 553 / 600;
+/** Daily the dog's own colours (sampled from the mascot): spots, deeper spots, collar, fur, backdrop. */
+export const DAILY = {
+  pink: '#F7487A',
+  pinkDeep: '#D84868',
+  gold: '#F2C94C',
+  cream: '#FBF7E6',
+  yellow: '#FBF1B4',
+} as const;

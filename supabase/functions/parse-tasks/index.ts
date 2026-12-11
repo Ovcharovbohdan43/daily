@@ -1,6 +1,6 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
-import { userFromRequest } from '../_shared/auth.ts';
+import { adminClient, isEvalRequest, isPro, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
 import { listsBlock, SYSTEM_PROMPT, type PromptList } from './prompt.ts';
 import { TASKS_SCHEMA } from './schema.ts';
 
@@ -14,15 +14,24 @@ import { TASKS_SCHEMA } from './schema.ts';
  *     or x-planner-token: <PLANNER_TOKEN>             (eval script; this secret is never in the app)
  * → { transcript, tasks }
  *
+ * Every call (transcription included) counts against a daily per-user budget, table ai_usage
+ * (migration 20261213120000_ai_limits.sql): PARSE_DAILY_FREE / PARSE_DAILY_PRO. A failed call is
+ * given back. Over the budget: 429 { error: "daily_limit" }.
+ *
  * Secrets (supabase secrets set ...): ANTHROPIC_API_KEY, OPENAI_API_KEY, PLANNER_TOKEN,
- * optional CLAUDE_MODEL, CLAUDE_EFFORT, TRANSCRIBE_MODEL.
+ * optional CLAUDE_MODEL, CLAUDE_EFFORT, TRANSCRIBE_MODEL, PARSE_DAILY_FREE, PARSE_DAILY_PRO.
  */
 const MODEL = Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-5-5';
 const EFFORT = (Deno.env.get('CLAUDE_EFFORT') ?? 'low') as 'low' | 'medium' | 'high';
 const TRANSCRIBE_MODEL = Deno.env.get('TRANSCRIBE_MODEL') ?? 'gpt-transcribe';
 /** Tried in order when a model is rejected (400/404), e.g. retired or not enabled for the account. */
 const TRANSCRIBE_FALLBACKS = [TRANSCRIBE_MODEL, 'gpt-4o-transcribe'].filter((m, i, a) => a.indexOf(m) === i);
-const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+/** The app stops recording at 3 minutes (about 3 MB in m4a); a little slack. */
+const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
+/** The whole multipart request: audio plus small text fields. Checked before it is read. */
+const MAX_REQUEST_BYTES = MAX_AUDIO_BYTES + 64 * 1024;
+const DAILY_FREE = Number(Deno.env.get('PARSE_DAILY_FREE') ?? 40);
+const DAILY_PRO = Number(Deno.env.get('PARSE_DAILY_PRO') ?? 200);
 const MAX_TEXT = 6000;
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
@@ -36,18 +45,20 @@ interface Context {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-  const token = Deno.env.get('PLANNER_TOKEN');
-  const isEval = !!token && req.headers.get('x-planner-token') === token;
+  const isEval = isEvalRequest(req);
+  let userId: string | null = null;
   if (!isEval) {
-    let user = null;
     try {
-      user = await userFromRequest(req);
+      const user = await userFromRequest(req);
+      if (!user) return json({ error: 'unauthorized' }, 401);
+      userId = user.id;
     } catch (e) {
       console.error('[auth]', e);
       return json({ error: 'server_misconfigured' }, 500);
     }
-    if (!user) return json({ error: 'unauthorized' }, 401);
   }
+  const length = Number(req.headers.get('content-length') ?? 0);
+  if (length > MAX_REQUEST_BYTES) return json({ error: 'audio_too_large' }, 413);
 
   let form: FormData;
   try {
@@ -64,6 +75,24 @@ Deno.serve(async (req) => {
     return json({ error: 'bad_context' }, 400);
   }
 
+  // Budget: one call, given back if the AI part fails below.
+  if (userId) {
+    try {
+      const { data, error } = await adminClient().rpc('ai_take', { p_user: userId, p_limit: (await isPro(userId)) ? DAILY_PRO : DAILY_FREE });
+      if (error) throw new Error(error.message);
+      if (typeof data !== 'number' || data < 0) return json({ error: 'daily_limit' }, 429);
+    } catch (e) {
+      console.error('[quota]', e);
+      return json({ error: 'server_misconfigured' }, 500);
+    }
+    maybeCleanupUsage();
+  }
+  const refund = async () => {
+    if (!userId) return;
+    const { error } = await adminClient().rpc('ai_refund', { p_user: userId });
+    if (error) console.error('[quota] refund', error.message);
+  };
+
   // 1. Speech → text
   let transcript = String(form.get('text') ?? '').trim();
   const audio = form.get('audio');
@@ -73,6 +102,7 @@ Deno.serve(async (req) => {
       transcript = await transcribe(audio, context.lists);
     } catch (e) {
       console.error('transcribe', e);
+      await refund();
       return json({ error: 'transcription_failed' }, 502);
     }
   }
@@ -84,6 +114,7 @@ Deno.serve(async (req) => {
     const tasks = await extractTasks(transcript, context);
     return json({ transcript, tasks });
   } catch (e) {
+    await refund();
     if (e instanceof RefusalError) return json({ error: 'refused', transcript }, 422);
     if (e instanceof Anthropic.RateLimitError) return json({ error: 'rate_limited', transcript }, 429);
     if (e instanceof Anthropic.AuthenticationError) {

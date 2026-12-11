@@ -124,19 +124,28 @@ function AssistantScreen() {
   };
 
   /** Voice → text into the input (not sent right away: the user can fix a misheard word first). */
+  /** Bumped by «Отмена» on the «Разбираю...» screen: a late transcript is then ignored. */
+  const voiceRun = useRef(0);
+  const cancelVoice = () => {
+    voiceRun.current += 1;
+    setTranscribing(false);
+  };
   const onRecorded = async (uri: string) => {
+    const run = ++voiceRun.current;
     setTranscribing(true);
     try {
       const text = await transcribeAudio(uri);
+      if (run !== voiceRun.current) return;
       if (text) {
         setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text).slice(0, MAX_INPUT_CHARS));
         setTimeout(() => input.current?.focus(), 300);
       }
     } catch (e) {
+      if (run !== voiceRun.current) return;
       const code = e instanceof AiError ? e.code : 'failed';
-      Alert.alert(code === 'offline' ? t.chat.offline : t.chat.voiceFailed);
+      Alert.alert(code === 'offline' ? t.chat.offline : code === 'daily_limit' ? t.ai.dailyLimit : t.chat.voiceFailed);
     } finally {
-      setTranscribing(false);
+      if (run === voiceRun.current) setTranscribing(false);
     }
   };
 
@@ -235,7 +244,14 @@ function AssistantScreen() {
               <Icon name="stop.fill" size={13} color="background" />
             </Pressable>
           ) : !draft.trim() ? (
-            <VoiceCapture compact busy={transcribing} onRecorded={onRecorded} label={t.chat.voice} processingHint={t.chat.voiceProcessing} />
+            <VoiceCapture
+              compact
+              busy={transcribing}
+              onRecorded={onRecorded}
+              onCancelProcessing={cancelVoice}
+              label={t.chat.voice}
+              processingHint={t.chat.voiceProcessing}
+            />
           ) : (
             <Pressable
               onPress={() => send(draft)}
