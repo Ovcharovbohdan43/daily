@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { nextOccurrence, occurrencesAfter, parseRule, rule } from '@/features/tasks/recurrence';
+import { nextOccurrence, nthOfMonth, occurrencesAfter, parseRule, rule, splitRule, untilForCount, withUntil } from '@/features/tasks/recurrence';
 import { applyLang } from '@/i18n';
 import { repeatLabel } from '@/features/tasks/types';
 
@@ -75,5 +75,50 @@ test('labels for custom rules', () => {
   assert.equal(repeatLabel('days_0_1_5'), 'По пн, пт, вс');
   applyLang('en');
   assert.equal(repeatLabel('every_3_m'), 'Every 3 months');
+  applyLang('ru');
+});
+
+test('N-th weekday of the month', () => {
+  const firstMon = occurrencesAfter(d('2026-12-07T10:00'), rule.nth(1, 1), d('2026-12-07T09:00'), 4);
+  assert.deepEqual(firstMon.map((x) => new Date(x).toDateString()), [
+    new Date('2026-12-07').toDateString(),
+    new Date('2027-01-04').toDateString(),
+    new Date('2027-02-01').toDateString(),
+    new Date('2027-03-01').toDateString(),
+  ]);
+  assert.equal(new Date(firstMon[1]).getHours(), 10);
+  const lastFri = occurrencesAfter(d('2026-12-25T18:00'), rule.nth(-1, 5), d('2026-12-01'), 3);
+  assert.deepEqual(lastFri.map(day), [25, 29, 26]); // Dec 25, Jan 29, Feb 26
+  assert.deepEqual(nthOfMonth(d('2026-12-30T10:00')), { n: 5, weekday: 3, last: true });
+  assert.deepEqual(parseRule('nth_-1_5'), { kind: 'nth', n: -1, weekday: 5 });
+});
+
+test('a series can end on a date', () => {
+  const r = withUntil('daily', d('2026-12-12T00:00'));
+  assert.equal(r, 'daily;until=20261212');
+  assert.equal(splitRule(r).base, 'daily');
+  const occ = occurrencesAfter(d('2026-12-10T09:00'), r, d('2026-12-01'), 10);
+  assert.equal(occ.length, 3); // 10, 11, 12 (inclusive)
+  assert.equal(nextOccurrence(d('2026-12-10T09:00'), r, d('2026-12-12T10:00')), null);
+  assert.deepEqual(parseRule('days_1_3;until=20270101'), { kind: 'weekdays', days: [1, 3] });
+  assert.equal(withUntil(r, null), 'daily');
+  assert.equal(withUntil('none', d('2027-01-01')), 'none');
+});
+
+test('«N times» becomes an end date', () => {
+  const last = untilForCount(d('2026-12-09T09:00'), 'weekly', 4)!;
+  assert.equal(new Date(last).toDateString(), new Date('2026-12-30').toDateString());
+  const r = withUntil('weekly', last);
+  assert.equal(occurrencesAfter(d('2026-12-09T09:00'), r, d('2026-12-01'), 100).length, 4);
+});
+
+test('labels for N-th weekday and end dates', () => {
+  applyLang('ru');
+  assert.equal(repeatLabel('nth_2_3'), 'Каждую 2-ю среду месяца');
+  assert.equal(repeatLabel('nth_-1_5'), 'Каждую последнюю пятницу месяца');
+  assert.equal(repeatLabel('nth_1_1'), 'Каждый 1-й понедельник месяца');
+  assert.equal(repeatLabel('daily;until=20261220'), 'Каждый день, до 20 декабря');
+  applyLang('en');
+  assert.equal(repeatLabel('nth_-1_5;until=20270601'), 'Monthly on the last Friday, until June 1');
   applyLang('ru');
 });

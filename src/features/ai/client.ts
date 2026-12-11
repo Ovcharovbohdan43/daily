@@ -83,3 +83,43 @@ export async function parseWithAi(
   const fallback = defaultList && defaultList !== 'inbox' && lists.some((l) => l.id === defaultList) ? defaultList : null;
   return { transcript, drafts: fallback ? drafts.map((d) => (d.list === 'inbox' ? { ...d, list: fallback } : d)) : drafts };
 }
+
+/**
+ * Speech to text only (voice input in the assistant chat): the same `parse-tasks` function with
+ * mode=transcribe, so no task extraction runs. Returns the recognised text, possibly empty.
+ */
+export async function transcribeAudio(audioUri: string): Promise<string> {
+  if (!aiConfigured()) throw new AiError('not_configured');
+  const token = await accessToken();
+  if (!token) throw new AiError('signin_required');
+  const lists = await listLists().catch(() => []);
+  const form = new FormData();
+  // The list names help recognition of the user's own words.
+  form.append('context', JSON.stringify(buildContext(Date.now(), lists.map((l) => ({ id: l.id, name: l.name })))));
+  form.append('mode', 'transcribe');
+  const file = new File(audioUri);
+  if (!file.exists) throw new AiError('failed', '', 'recording file is missing');
+  form.append('audio', file as unknown as Blob);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(URL_, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: controller.signal });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const offline = controller.signal.aborted || /network|internet|offline|connection|timed? ?out|host/i.test(message);
+    throw new AiError(offline ? 'offline' : 'failed', '', message);
+  } finally {
+    clearTimeout(timer);
+  }
+  let data: { transcript?: string; error?: string } = {};
+  try {
+    data = await res.json();
+  } catch {
+    // non-JSON error page
+  }
+  if (res.status === 401) throw new AiError('signin_required');
+  if (!res.ok) throw new AiError('failed', '', `HTTP ${res.status} ${data.error ?? ''}`.trim());
+  return typeof data.transcript === 'string' ? data.transcript.trim() : '';
+}

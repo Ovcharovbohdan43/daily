@@ -47,10 +47,11 @@ export default function MorningScreen() {
     if (!text) return;
     const p = parseQuickInput(text);
     await createTask({
-      title: p.remindAt != null || p.important ? p.title : text,
+      title: p.title,
       remindAt: p.remindAt,
       repeatRule: p.remindAt != null ? p.repeatRule : 'none',
       priority: p.important ? 1 : 0,
+      preRemindMin: p.preRemindMin,
     });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setDraft('');

@@ -30,6 +30,7 @@ import {
   completeWithUndo,
   deleteWithUndo,
   reopenWithUndo,
+  skipWithUndo,
 } from "@/features/tasks/actions";
 import { occurrencesAfter } from "@/features/tasks/recurrence";
 import { getTask, updateTask } from "@/features/tasks/repository";
@@ -347,6 +348,20 @@ export default function TaskScreen() {
                   : t.task.complete}
             </AppText>
           </Pressable>
+          {!done && task.repeatRule !== "none" && task.remindAt != null ? (
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                void skipWithUndo(task.id);
+              }}
+              style={({ pressed }) => [
+                styles.primary,
+                { backgroundColor: theme.surfaceMuted, opacity: pressed ? 0.8 : 1 },
+              ]}
+            >
+              <AppText variant="bodyStrong">{t.task.skipOccurrence}</AppText>
+            </Pressable>
+          ) : null}
           <Pressable onPress={onDelete} style={styles.danger} hitSlop={6}>
             <AppText color="danger">{t.task.deleteTask}</AppText>
           </Pressable>

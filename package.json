@@ -60,6 +60,7 @@
     "lint": "expo lint",
     "test": "tsx --tsconfig tsconfig.json --test tests/*.test.ts",
     "eval:ai": "tsx --tsconfig tsconfig.json scripts/ai-eval/run.ts",
+    "eval:chat": "tsx --tsconfig tsconfig.json scripts/ai-eval/chat.ts",
     "pro": "tsx scripts/pro.ts"
   },
   "private": true

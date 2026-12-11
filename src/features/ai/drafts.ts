@@ -1,6 +1,6 @@
-import { rule } from '@/features/tasks/recurrence';
+import { rule, untilForCount, withUntil } from '@/features/tasks/recurrence';
 import type { RepeatRule } from '@/features/tasks/types';
-import { addDays, atTime } from '@/lib/dates';
+import { addDays, atTime, endOfDay } from '@/lib/dates';
 import type { PickedFile } from '@/features/attachments/types';
 
 /**
@@ -12,7 +12,18 @@ export interface RawTask {
   notes?: unknown;
   remind_at?: unknown;
   time_said?: unknown;
-  repeat?: { kind?: unknown; every_n?: unknown; every_unit?: unknown; weekdays?: unknown } | null;
+  repeat?: {
+    kind?: unknown;
+    every_n?: unknown;
+    every_unit?: unknown;
+    weekdays?: unknown;
+    /** monthly_nth: 1…4, or -1 for the last. */
+    nth?: unknown;
+    /** Last day of the series, YYYY-MM-DD (inclusive). */
+    until?: unknown;
+    /** Total number of times; turned into an end date from the anchor. */
+    count?: unknown;
+  } | null;
   list_id?: unknown;
   important?: unknown;
   pre_remind_min?: unknown;
@@ -54,7 +65,25 @@ export function parseLocal(value: unknown): number | null {
   return date.getTime();
 }
 
-function toRepeat(r: RawTask['repeat']): RepeatRule {
+/** Server repeat object → app rule, with its end date. `anchor` (the first time) is needed for `count`. */
+export function toRepeat(r: RawTask['repeat'], anchor: number | null = null): RepeatRule {
+  const base = baseRepeat(r);
+  if (base === 'none' || !r) return base;
+  if (typeof r.until === 'string') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r.until.trim());
+    const until = m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+    if (until && until.getMonth() === +m![2] - 1 && (anchor == null || endOfDay(until).getTime() >= anchor)) {
+      return withUntil(base, endOfDay(until).getTime());
+    }
+  }
+  if (typeof r.count === 'number' && r.count >= 1 && anchor != null) {
+    const last = untilForCount(anchor, base, Math.round(r.count));
+    if (last != null) return withUntil(base, endOfDay(last).getTime());
+  }
+  return base;
+}
+
+function baseRepeat(r: RawTask['repeat']): RepeatRule {
   if (!r || typeof r.kind !== 'string') return 'none';
   switch (r.kind) {
     case 'daily':
@@ -69,6 +98,11 @@ function toRepeat(r: RawTask['repeat']): RepeatRule {
       const n = typeof r.every_n === 'number' ? Math.round(r.every_n) : NaN;
       const unit = r.every_unit === 'day' ? 'd' : r.every_unit === 'week' ? 'w' : r.every_unit === 'month' ? 'm' : null;
       return n >= 1 && n <= 365 && unit ? rule.every(n, unit) : 'none';
+    }
+    case 'monthly_nth': {
+      const wd = Array.isArray(r.weekdays) ? r.weekdays.find((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : undefined;
+      const n = typeof r.nth === 'number' ? Math.round(r.nth) : NaN;
+      return wd != null && (n === -1 || (n >= 1 && n <= 4)) ? rule.nth(n, wd) : 'none';
     }
     case 'on_weekdays': {
       const days = Array.isArray(r.weekdays) ? r.weekdays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [];
@@ -91,15 +125,16 @@ export function toDrafts(raw: unknown, listIds: string[], now = Date.now()): Dra
     const t = item as RawTask;
     const title = text(t.title, 300);
     if (!title) continue;
-    const repeatRule = toRepeat(t.repeat);
     let remindAt = parseLocal(t.remind_at);
+    const hasRepeat = baseRepeat(t.repeat) !== 'none';
     // Older servers do not send time_said: treat their times as known.
     let timeOfDayKnown = t.time_said !== false;
     // A repeat needs an anchor: default to tomorrow 09:00, time to be asked.
-    if (remindAt == null && repeatRule !== 'none') {
+    if (remindAt == null && hasRepeat) {
       remindAt = atTime(addDays(now, 1), 9).getTime();
       timeOfDayKnown = false;
     }
+    const repeatRule = toRepeat(t.repeat, remindAt);
     const pre = typeof t.pre_remind_min === 'number' && PRE_REMIND.has(t.pre_remind_min) && remindAt != null ? t.pre_remind_min : null;
     const checklist = Array.isArray(t.checklist)
       ? t.checklist.map((c) => text(c, 200)).filter(Boolean).slice(0, MAX_ITEMS)

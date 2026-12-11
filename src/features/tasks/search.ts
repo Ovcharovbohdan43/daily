@@ -1,5 +1,6 @@
 import { en } from '@/i18n/en';
 import { ru } from '@/i18n/ru';
+import { stem } from '@/features/memory/search';
 import { formatWhen } from '@/lib/dates';
 
 import type { Task } from './types';
@@ -37,4 +38,13 @@ export function taskHaystack(task: Task, checklist: string[] = []): string {
 export function matchesQuery(haystack: string, query: string): boolean {
   const words = norm(query).split(/\s+/).filter(Boolean);
   return words.length > 0 && words.every((w) => haystack.includes(w));
+}
+
+/**
+ * Looser match for the assistant's fallback search: how many query words appear, each by its stem
+ * («записи» finds «Записаться»). 0 means none.
+ */
+export function matchCount(haystack: string, query: string): number {
+  const words = [...new Set(norm(query).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2))];
+  return words.filter((w) => haystack.includes(stem(w))).length;
 }

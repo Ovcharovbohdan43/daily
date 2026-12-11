@@ -12,19 +12,20 @@ import { ListPicker } from '@/components/list-picker';
 import { VoiceCapture, type VoiceCaptureHandle } from '@/components/voice-capture';
 import { Radius, Spacing } from '@/constants/theme';
 import { getAccount } from '@/features/account/session';
+import { useLists } from '@/features/lists/hooks';
 import { AiError, parseWithAi } from '@/features/ai/client';
 import { setPendingDrafts } from '@/features/ai/store';
-import { parseQuickInput, type ParsedInput } from '@/features/quick-add/parse';
+import { matchListTag, parseQuickInput, type ParsedInput } from '@/features/quick-add/parse';
 import { TIME_PRESETS } from '@/features/quick-add/presets';
 import { createTask } from '@/features/tasks/repository';
 import { askPreRemind, askTime, askTimeOfDay, CANCELLED } from '@/features/tasks/ask';
-import { repeatLabel, type RepeatRule, type TaskList } from '@/features/tasks/types';
+import { preRemindLabel, repeatLabel, type RepeatRule, type TaskList } from '@/features/tasks/types';
 import { pickTemplate } from '@/features/templates/pick';
 import { applyTemplate, type Template } from '@/features/templates/repository';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
 import { showToast } from '@/lib/toast';
-import { addDays, atTime, formatWhen } from '@/lib/dates';
+import { addDays, atTime, formatWhen, MINUTE } from '@/lib/dates';
 
 /** A time picked by hand (chip or calendar) beats whatever was parsed from the text. */
 interface ManualTime {
@@ -45,7 +46,12 @@ export default function AddScreen() {
   const params = useLocalSearchParams<{ list?: string; voice?: string }>();
   const voiceMode = params.voice === '1';
   const voice = useRef<VoiceCaptureHandle>(null);
-  const [list, setList] = useState<TaskList>(params.list ?? 'inbox');
+  const [pickedList, setList] = useState<TaskList>(params.list ?? 'inbox');
+  /** True once the list was chosen by hand: then «#тег» in the text no longer moves the task. */
+  const [listTouched, setListTouched] = useState(false);
+  const lists = useLists();
+  const tagList = parsed?.listTag ? matchListTag(parsed.listTag, lists) : null;
+  const list = !listTouched && tagList ? tagList.id : pickedList;
   /** Manual override of the flag; null = follow the text («срочно», «!!»). */
   const [flagOverride, setFlagOverride] = useState<boolean | null>(null);
   const [pickerFrom, setPickerFrom] = useState<number | null>(null);
@@ -97,7 +103,9 @@ export default function AddScreen() {
   const fromText = !manual && parsed?.remindAt != null;
   const remindAt = manual?.at ?? parsed?.remindAt ?? null;
   const repeatRule: RepeatRule = fromText ? parsed!.repeatRule : 'none';
-  const finalTitle = fromText || parsed?.important ? parsed!.title : text.trim();
+  // The parser already returns the raw text when it found nothing; a hand-picked time keeps the words as typed.
+  const finalTitle = parsed && (fromText || parsed.remindAt == null) ? parsed.title : text.trim();
+  const textPre = fromText ? parsed!.preRemindMin : null;
   const important = flagOverride ?? parsed?.important ?? false;
   const canSave = text.trim().length > 0 && !saving;
 
@@ -146,6 +154,8 @@ export default function AddScreen() {
       at = picked;
       await new Promise((r) => setTimeout(r, 350)); // let the first sheet close
     }
+    // «напомни за час» in the text answers the question already (if that moment is still ahead).
+    if (textPre != null && at - textPre * MINUTE > Date.now()) return void create(textPre, at);
     const pre = await askPreRemind(at);
     if (pre === CANCELLED) return; // stay in the editor
     void create(pre, at);
@@ -203,6 +213,7 @@ export default function AddScreen() {
             <AppText variant="caption" color={remindAt ? 'accent' : 'textSecondary'} style={styles.whenText}>
               {remindAt ? formatWhen(remindAt) : t.add.noReminder}
               {repeatRule !== 'none' ? ` · ${repeatLabel(repeatRule).toLowerCase()}` : ''}
+              {textPre != null ? ` · ${preRemindLabel(textPre)}` : ''}
             </AppText>
             {fromText ? (
               <View style={[styles.badge, { backgroundColor: theme.surfaceMuted }]}>
@@ -213,7 +224,7 @@ export default function AddScreen() {
               </View>
             ) : null}
           </View>
-          {(fromText || parsed?.important) && finalTitle !== text.trim() ? (
+          {finalTitle !== text.trim() ? (
             <AppText variant="caption" color="textSecondary" numberOfLines={1}>
               {t.add.titlePreview(finalTitle)}
             </AppText>
@@ -228,6 +239,7 @@ export default function AddScreen() {
           <Group icon="folder" title={t.addGroups.list}>
             <ListPicker value={list} onChange={(id) => {
                 Keyboard.dismiss();
+                setListTouched(true);
                 setList(id);
               }} wrap />
           </Group>

@@ -1,3 +1,5 @@
+import { REPEAT_OBJECT } from '../_shared/repeat.ts';
+
 /**
  * Shared contract between the edge function and the app.
  * The app copies this shape in src/features/ai/types.ts and validates every field again.
@@ -23,21 +25,7 @@ export const TASKS_SCHEMA = {
             type: 'boolean',
             description: 'True only if the speaker named a time of day ("в 3", "вечером", "через 20 минут"). False when only a date or day was said and the time was filled in by default.',
           },
-          repeat: {
-            type: 'object',
-            additionalProperties: false,
-            required: ['kind', 'every_n', 'every_unit', 'weekdays'],
-            properties: {
-              kind: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly', 'last_day_of_month', 'every_n', 'on_weekdays'] },
-              every_n: { anyOf: [{ type: 'integer' }, { type: 'null' }], description: 'For kind=every_n: the interval, 2 or more.' },
-              every_unit: { anyOf: [{ type: 'string', enum: ['day', 'week', 'month'] }, { type: 'null' }] },
-              weekdays: {
-                type: 'array',
-                items: { type: 'integer' },
-                description: 'For kind=on_weekdays: days as numbers, 0=Sunday, 1=Monday ... 6=Saturday. Empty otherwise.',
-              },
-            },
-          },
+          repeat: REPEAT_OBJECT,
           list_id: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'One of the provided list ids, or null for the inbox.' },
           important: { type: 'boolean' },
           pre_remind_min: {

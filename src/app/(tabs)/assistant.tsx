@@ -1,0 +1,481 @@
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Alert, FlatList, Keyboard, Pressable, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AppText } from '@/components/app-text';
+import { Chip } from '@/components/chip';
+import { DailyAvatar } from '@/components/daily-avatar';
+import { EmptyState } from '@/components/empty-state';
+import { Icon } from '@/components/icon';
+import { Screen } from '@/components/screen';
+import { VoiceCapture } from '@/components/voice-capture';
+import { Radius, Spacing } from '@/constants/theme';
+import { useAccount } from '@/features/account/session';
+import { AiError, transcribeAudio } from '@/features/ai/client';
+import {
+  chatConfigured,
+  loadChat,
+  MAX_INPUT_CHARS,
+  newChat,
+  retry,
+  sendMessage,
+  stopChat,
+  undoAction,
+  useChat,
+  userText,
+  type ChatErrorCode,
+  type ChatState,
+} from '@/features/chat/session';
+import type { ChatAction } from '@/features/chat/tools';
+import { isAssistantIntroSeen } from '@/features/onboarding/state';
+import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
+
+type Item =
+  | { key: string; type: 'user'; text: string }
+  | { key: string; type: 'assistant'; text: string; first?: boolean }
+  | { key: string; type: 'action'; action: ChatAction }
+  | { key: string; type: 'status'; status: Exclude<ChatState['status'], 'idle'>; first?: boolean }
+  | { key: string; type: 'error'; code: ChatErrorCode; detail?: string };
+
+/** Conversation → rows: user words, assistant text, one card per change; thinking and tool plumbing hidden. */
+function toItems(chat: ChatState): Item[] {
+  const items: Item[] = [];
+  chat.messages.forEach((m, i) => {
+    if (m.role === 'user') {
+      // Tool results are user messages too; only messages with typed words are shown.
+      const hasWords = typeof m.content === 'string' || (m.content ?? []).some((b) => b.type === 'text');
+      const text = hasWords ? userText(m) : null;
+      if (text) items.push({ key: `u${i}`, type: 'user', text });
+      return;
+    }
+    if (!m.content) return;
+    if (typeof m.content === 'string') {
+      if (m.content.trim()) items.push({ key: `a${i}`, type: 'assistant', text: m.content.trim() });
+      return;
+    }
+    m.content.forEach((b, j) => {
+      if (b.type === 'text' && b.text.trim()) items.push({ key: `a${i}_${j}`, type: 'assistant', text: b.text.trim() });
+      else if (b.type === 'tool_use' && chat.actions[b.id]) items.push({ key: b.id, type: 'action', action: chat.actions[b.id] });
+    });
+  });
+  if (chat.streaming.trim()) items.push({ key: 'stream', type: 'assistant', text: chat.streaming.trim() });
+  if (chat.status !== 'idle' && !chat.streaming.trim()) items.push({ key: 'status', type: 'status', status: chat.status });
+  else if (chat.error) items.push({ key: 'error', type: 'error', code: chat.error.code, detail: chat.error.detail });
+  // Daily's avatar goes on the first of its bubbles in a row (cards in between start a new run).
+  items.forEach((it, i) => {
+    if (it.type === 'assistant' || it.type === 'status') {
+      const prev = items[i - 1];
+      it.first = !(prev && (prev.type === 'assistant' || prev.type === 'status'));
+    }
+  });
+  return items;
+}
+
+export default function AssistantTab() {
+  // A nested provider measures THIS screen's safe area, which includes the tab bar.
+  return (
+    <SafeAreaProvider>
+      <AssistantScreen />
+    </SafeAreaProvider>
+  );
+}
+
+function AssistantScreen() {
+  const theme = useTheme();
+  const t = useT();
+  const account = useAccount();
+  const chat = useChat();
+  const items = useMemo(() => toItems(chat), [chat]);
+  const list = useRef<FlatList<Item>>(null);
+  const [draft, setDraft] = useState('');
+  const [transcribing, setTranscribing] = useState(false);
+  const busy = chat.status !== 'idle';
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
+  /** Bottom edge of the chat area in window coordinates, for the keyboard overlap. */
+  const boxBottom = useRef(0);
+  const liftStyle = useKeyboardLift(boxBottom);
+  useEffect(() => {
+    void loadChat();
+    // First visit: explain who Daily is before the first chat.
+    isAssistantIntroSeen()
+      .then((seen) => !seen && router.push('/assistant-intro'))
+      .catch(() => {});
+  }, []);
+  const measure = () => {
+    box.current?.measureInWindow((_x, y, _w, h) => {
+      boxBottom.current = y + h;
+    });
+  };
+
+  /** Voice → text into the input (not sent right away: the user can fix a misheard word first). */
+  const onRecorded = async (uri: string) => {
+    setTranscribing(true);
+    try {
+      const text = await transcribeAudio(uri);
+      if (text) {
+        setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text).slice(0, MAX_INPUT_CHARS));
+        setTimeout(() => input.current?.focus(), 300);
+      }
+    } catch (e) {
+      const code = e instanceof AiError ? e.code : 'failed';
+      Alert.alert(code === 'offline' ? t.chat.offline : t.chat.voiceFailed);
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const send = (text: string) => {
+    if (!text.trim() || busy) return;
+    Haptics.selectionAsync();
+    setDraft('');
+    void sendMessage(text);
+  };
+
+  const headerBtn = (icon: Parameters<typeof Icon>[0]['name'], label: string, onPress: () => void) => (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync();
+        onPress();
+      }}
+      hitSlop={10}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.headerBtn, { backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]}>
+      <Icon name={icon} size={17} color="text" />
+    </Pressable>
+  );
+  const help = headerBtn('questionmark', t.chat.help, () => router.push('/assistant-intro'));
+  const action = (
+    <View style={styles.headerActions}>
+      {help}
+      {headerBtn('brain.head.profile', t.chat.memory, () => router.push('/memory'))}
+      {chat.messages.length > 0 ? headerBtn('square.and.pencil', t.chat.newChat, newChat) : null}
+    </View>
+  );
+
+  if (!chatConfigured()) {
+    return (
+      <Screen title={t.chat.title} action={help}>
+        <EmptyState icon="sparkles" title={t.chat.notConfigured} hint={t.chat.notConfiguredHint} />
+      </Screen>
+    );
+  }
+  if (account.status === 'signedOut') {
+    return (
+      <Screen title={t.chat.title} action={help}>
+        <EmptyState icon="person.crop.circle.badge.questionmark" title={t.chat.signInTitle} hint={t.chat.signInHint} />
+        <View style={styles.center}>
+          <Chip icon="person.fill" label={t.chat.signIn} selected onPress={() => router.push('/account')} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen title={t.chat.title} action={action}>
+      <Animated.View style={[styles.flex, liftStyle]} onLayout={measure} ref={box}>
+        <FlatList
+          ref={list}
+          data={items}
+          keyExtractor={(x) => x.key}
+          contentContainerStyle={styles.list}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+          ListHeaderComponent={
+            chat.notice === 'fresh' ? (
+              <AppText variant="caption" color="textSecondary" style={styles.notice}>
+                {t.chat.freshNotice}
+              </AppText>
+            ) : undefined
+          }
+          ListEmptyComponent={<Intro onPick={send} />}
+          renderItem={({ item }) => <Row item={item} />}
+        />
+        {chat.remaining != null && chat.remaining <= 10 ? (
+          <AppText variant="caption" color={chat.remaining <= 3 ? 'danger' : 'textSecondary'} style={styles.remaining}>
+            {t.chat.remaining(chat.remaining)}
+          </AppText>
+        ) : null}
+        <View style={[styles.inputBar, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
+          <TextInput
+            ref={input}
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={t.chat.placeholder}
+            placeholderTextColor={theme.textSecondary}
+            multiline
+            maxLength={MAX_INPUT_CHARS}
+            style={[styles.input, { color: theme.text, backgroundColor: theme.surface }]}
+          />
+          {busy ? (
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                stopChat();
+              }}
+              hitSlop={8}
+              accessibilityLabel={t.chat.stop}
+              style={({ pressed }) => [styles.sendBtn, { backgroundColor: theme.text, opacity: pressed ? 0.7 : 1 }]}>
+              <Icon name="stop.fill" size={13} color="background" />
+            </Pressable>
+          ) : !draft.trim() ? (
+            <VoiceCapture compact busy={transcribing} onRecorded={onRecorded} label={t.chat.voice} processingHint={t.chat.voiceProcessing} />
+          ) : (
+            <Pressable
+              onPress={() => send(draft)}
+              disabled={!draft.trim()}
+              hitSlop={8}
+              accessibilityLabel={t.chat.send}
+              style={({ pressed }) => [styles.sendBtn, { backgroundColor: draft.trim() ? theme.accent : theme.surfaceMuted, opacity: pressed ? 0.7 : 1 }]}>
+              <Icon name="arrow.up" size={17} color={draft.trim() ? 'accentText' : 'textSecondary'} />
+            </Pressable>
+          )}
+        </View>
+      </Animated.View>
+    </Screen>
+  );
+}
+
+/**
+ * Keeps the input bar above the keyboard. Resting: the screen's bottom inset (tab bar);
+ * keyboard up: however much of this view the keyboard covers. Follows the keyboard's own animation.
+ */
+function useKeyboardLift(bottom: { current: number }) {
+  const insets = useSafeAreaInsets();
+  const pad = useSharedValue(insets.bottom);
+  const kbTop = useRef<number | null>(null);
+
+  useEffect(() => {
+    const apply = (duration: number) => {
+      const covered = kbTop.current == null ? 0 : bottom.current - kbTop.current;
+      pad.value = withTiming(Math.max(insets.bottom, covered), { duration: duration || 250, easing: Easing.bezier(0.25, 0.1, 0.25, 1) });
+    };
+    const show = Keyboard.addListener('keyboardWillShow', (e: KeyboardEvent) => {
+      kbTop.current = e.endCoordinates.screenY;
+      apply(e.duration);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', (e: KeyboardEvent) => {
+      kbTop.current = null;
+      apply(e.duration);
+    });
+    apply(0);
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [insets.bottom, pad, bottom]);
+
+  return useAnimatedStyle(() => ({ paddingBottom: pad.value }));
+}
+
+function Intro({ onPick }: { onPick: (text: string) => void }) {
+  const t = useT();
+  return (
+    <Animated.View entering={FadeIn.duration(400)} style={styles.intro}>
+      <EmptyState image="chat" compact title={t.chat.emptyTitle} hint={t.chat.emptyHint}>
+        <View style={styles.suggestions}>
+          {t.chat.suggestions.map((s) => (
+            <Chip key={s} label={s} onPress={() => onPick(s)} />
+          ))}
+        </View>
+      </EmptyState>
+    </Animated.View>
+  );
+}
+
+const ENTER = FadeInDown.duration(320).easing(Easing.bezier(0.22, 1, 0.36, 1)).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
+
+function Row({ item }: { item: Item }) {
+  const theme = useTheme();
+  const t = useT();
+  const reduced = useReducedMotion();
+  const entering = reduced ? undefined : ENTER;
+
+  if (item.type === 'user') {
+    return (
+      <Animated.View entering={entering} style={[styles.bubble, styles.userBubble, { backgroundColor: theme.accent }]}>
+        <AppText color="accentText" selectable>
+          {item.text}
+        </AppText>
+      </Animated.View>
+    );
+  }
+  if (item.type === 'assistant') {
+    return (
+      <Animated.View entering={entering} style={styles.botRow}>
+        {item.first ? <DailyAvatar /> : <View style={styles.avatarSpace} />}
+        <View style={[styles.bubble, styles.botBubble, styles.botBubbleInRow, { backgroundColor: theme.surface }]}>
+          <AppText selectable>{item.text}</AppText>
+        </View>
+      </Animated.View>
+    );
+  }
+  if (item.type === 'action') {
+    const a = item.action;
+    const icon = {
+      created: 'plus.circle.fill',
+      updated: 'clock.arrow.circlepath',
+      completed: 'checkmark.circle.fill',
+      skipped: 'forward.end.circle.fill',
+      reopened: 'arrow.uturn.backward.circle.fill',
+      deleted: 'trash.circle.fill',
+      remembered: 'brain.head.profile',
+      memoryUpdated: 'brain.head.profile',
+      forgotten: 'brain.head.profile',
+    }[a.kind] as Parameters<typeof Icon>[0]['name'];
+    const openable = !a.undone && a.kind !== 'deleted' && a.kind !== 'forgotten';
+    return (
+      <Animated.View entering={entering}>
+      <Pressable
+        disabled={!openable}
+        onPress={() => router.push(a.target === 'memory' ? '/memory' : `/task/${a.taskId}`)}
+        style={({ pressed }) => [styles.action, { backgroundColor: theme.surfaceMuted, opacity: a.undone ? 0.55 : pressed ? 0.75 : 1 }]}>
+        <Icon name={icon} size={20} color={a.kind === 'deleted' || a.kind === 'forgotten' ? 'danger' : a.kind === 'completed' ? 'success' : 'accent'} />
+        <View style={styles.flex}>
+          <AppText variant="caption" color="textSecondary">
+            {a.undone ? t.chat.undone : t.chat[a.kind]}
+            {a.detail ? ` · ${a.detail}` : ''}
+          </AppText>
+          <AppText variant="bodyStrong" numberOfLines={2} style={a.undone ? styles.struck : undefined}>
+            {a.title}
+          </AppText>
+        </View>
+        {!a.undone ? (
+          <Pressable
+            hitSlop={8}
+            onPress={() => {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+              void undoAction(a.toolUseId);
+            }}>
+            <AppText variant="caption" color="accent">
+              {t.chat.undo}
+            </AppText>
+          </Pressable>
+        ) : null}
+      </Pressable>
+      </Animated.View>
+    );
+  }
+  if (item.type === 'status') {
+    const label = item.status === 'looking' ? t.chat.looking : item.status === 'changing' ? t.chat.changing : t.chat.thinking;
+    return (
+      <Animated.View entering={FadeIn.duration(250)} style={styles.botRow}>
+        {item.first ? <DailyAvatar /> : <View style={styles.avatarSpace} />}
+        <View style={[styles.bubble, styles.botBubble, styles.botBubbleInRow, styles.status, { backgroundColor: theme.surface }]}>
+          <Dots />
+          <AppText variant="caption" color="textSecondary">
+            {label}
+          </AppText>
+        </View>
+      </Animated.View>
+    );
+  }
+  const message = {
+    offline: t.chat.offline,
+    failed: t.chat.failed,
+    refused: t.chat.refused,
+    too_long: t.chat.tooLong,
+    rate_limited: t.chat.rateLimited,
+    daily_limit: t.chat.dailyLimit,
+    message_too_long: t.chat.messageTooLong,
+    bad_request: t.chat.badRequest,
+    signin_required: t.chat.signInHint,
+    too_many_steps: t.chat.tooManySteps,
+  }[item.code];
+  return (
+    <Animated.View entering={FadeIn.duration(250)} style={styles.error}>
+      <AppText variant="caption" color="danger" style={styles.errorText}>
+        {message}
+      </AppText>
+      {item.detail && item.code === 'failed' ? (
+        <AppText variant="caption" color="textSecondary" style={styles.errorText} numberOfLines={3}>
+          {item.detail}
+        </AppText>
+      ) : null}
+      <View style={styles.suggestions}>
+        {item.code === 'too_long' || item.code === 'bad_request' ? (
+          <Chip icon="square.and.pencil" label={t.chat.newChat} onPress={newChat} />
+        ) : item.code === 'signin_required' ? (
+          <Chip icon="person.fill" label={t.chat.signIn} onPress={() => router.push('/account')} />
+        ) : item.code !== 'refused' && item.code !== 'daily_limit' && item.code !== 'message_too_long' ? (
+          <Chip
+            icon={item.code === 'too_many_steps' ? 'play.fill' : 'arrow.clockwise'}
+            label={item.code === 'too_many_steps' ? t.chat.continue : t.chat.retry}
+            onPress={() => void retry()}
+          />
+        ) : null}
+      </View>
+    </Animated.View>
+  );
+}
+
+/** Three softly pulsing dots while the assistant works. */
+function Dots() {
+  return (
+    <View style={styles.dots}>
+      {[0, 1, 2].map((i) => (
+        <Dot key={i} index={i} />
+      ))}
+    </View>
+  );
+}
+
+function Dot({ index }: { index: number }) {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const v = useSharedValue(0.3);
+  useEffect(() => {
+    if (reduced) return;
+    v.value = withDelay(
+      index * 160,
+      withRepeat(withSequence(withTiming(1, { duration: 420, easing: Easing.inOut(Easing.quad) }), withTiming(0.3, { duration: 420, easing: Easing.inOut(Easing.quad) })), -1),
+    );
+  }, [index, reduced, v]);
+  const style = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ scale: 0.8 + v.value * 0.25 }] }));
+  return <Animated.View style={[styles.dot, { backgroundColor: theme.textSecondary }, style]} />;
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  center: { alignItems: 'center', paddingTop: Spacing.lg },
+  headerBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  headerActions: { flexDirection: 'row', gap: Spacing.sm },
+  notice: { textAlign: 'center', paddingVertical: Spacing.sm },
+  remaining: { textAlign: 'center', paddingVertical: Spacing.xs },
+  list: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg, gap: Spacing.sm, flexGrow: 1 },
+  intro: { gap: Spacing.lg },
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, justifyContent: 'center' },
+  bubble: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
+  userBubble: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },
+  botBubble: { alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
+  botRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, maxWidth: '92%' },
+  botBubbleInRow: { maxWidth: undefined, flexShrink: 1 },
+  avatarSpace: { width: 30 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  // Indented by the avatar's width, so cards line up with Daily's bubbles.
+  action: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, borderRadius: Radius.md, maxWidth: '92%', marginLeft: 30 + Spacing.sm },
+  struck: { textDecorationLine: 'line-through' },
+  error: { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm },
+  errorText: { textAlign: 'center' },
+  dots: { flexDirection: 'row', gap: 4 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  input: { flex: 1, fontSize: 17, lineHeight: 22, maxHeight: 120, minHeight: 40, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 9, borderRadius: 20 },
+  sendBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+});

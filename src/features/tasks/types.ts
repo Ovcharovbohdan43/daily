@@ -2,6 +2,8 @@ import { tr } from '@/i18n';
 import { en } from '@/i18n/en';
 import { ru } from '@/i18n/ru';
 
+import { parseRule, splitRule } from './recurrence';
+
 /** Built-in list names follow the app language until renamed. */
 export function listDisplayName(id: string, name: string): string {
   const isDefault = ru.lists.defaults[id] === name || en.lists.defaults[id] === name;
@@ -17,7 +19,10 @@ export type RepeatRule =
   | 'yearly'
   | 'lastday'
   | `every_${number}_${'d' | 'w' | 'm'}`
-  | `days_${string}`;
+  | `days_${string}`
+  | `nth_${number}_${number}`
+  /** Any of the above with an end date: «weekly;until=20261220». */
+  | `${string};until=${number}`;
 /** List id (see features/lists). 'inbox' always exists. */
 export type TaskList = string;
 
@@ -111,9 +116,20 @@ export function preRemindLabel(min: number): string {
 export const REPEAT_RULES: RepeatRule[] = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
 
 /** Localised label for any rule, including custom ones («Каждые 2 недели», «По пн, ср, пт»). */
-export function repeatLabel(rule: RepeatRule): string {
+export function repeatLabel(full: RepeatRule): string {
+  const t = tr();
+  const { base, until } = splitRule(full);
+  const label = baseRepeatLabel(base);
+  if (until == null) return label;
+  const end = new Date(until);
+  return t.repeatCustom.until(label, t.dates.dayMonth(end.getDate(), t.dates.monthsGen[end.getMonth()]));
+}
+
+function baseRepeatLabel(rule: RepeatRule): string {
   const t = tr();
   if (rule in t.repeat) return t.repeat[rule as keyof typeof t.repeat];
+  const nth = parseRule(rule);
+  if (nth.kind === 'nth') return t.repeatCustom.nth(nth.n, nth.weekday);
   const every = /^every_(\d+)_([dwm])$/.exec(rule);
   if (every) return t.repeatCustom.every(+every[1], every[2] as 'd' | 'w' | 'm');
   const days = /^days_([0-6](?:_[0-6])*)$/.exec(rule);

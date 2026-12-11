@@ -4,7 +4,7 @@ import { formatWhen } from '@/lib/dates';
 
 import { ActionSheetIOS } from 'react-native';
 
-import { completeTask, deleteTask, getTask, moveTasks, reopenTask, restoreSnapshot, snapshotTask, snoozeTask, type MoveTarget } from './repository';
+import { completeTask, deleteTask, getTask, moveTasks, reopenTask, restoreSnapshot, skipOccurrence, snapshotTask, snoozeTask, type MoveTarget } from './repository';
 import type { Task } from './types';
 
 /**
@@ -23,6 +23,17 @@ export function completeWithUndo(id: string) {
     id,
     () => completeTask(id),
     (after) => (after && after.doneAt == null && after.remindAt ? tr().toast.doneNext(formatWhen(after.remindAt)) : tr().toast.done),
+  );
+}
+
+/** Repeating task: skip the current occurrence (no completion recorded). */
+export function skipWithUndo(id: string) {
+  return withUndo(
+    id,
+    async () => {
+      await skipOccurrence(id);
+    },
+    (after) => (after && after.doneAt == null && after.remindAt ? tr().task.skipped(formatWhen(after.remindAt)) : tr().task.seriesEnded),
   );
 }
 

@@ -1,0 +1,271 @@
+import Anthropic from 'npm:@anthropic-ai/sdk';
+
+import { adminClient, isPro, json, userFromRequest } from '../_shared/auth.ts';
+import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
+
+/**
+ * Planner chat: one model turn per request. The app owns the conversation and the tasks:
+ *
+ * POST application/json  { messages: MessageParam[] }   (Authorization: Bearer <user access token>)
+ *   Accept: text/event-stream → server-sent events:
+ *       event: text   data: {"t": "<text delta>"}          (as the reply is written)
+ *       event: done   data: {"content": [...], "stop_reason": "...", "remaining": <turns left today>}
+ *       event: error  data: {"error": "<code>"}
+ *   otherwise → JSON { content, stop_reason, remaining }
+ *
+ * When the turn ends in tool calls, the app runs them against its local database, appends the
+ * assistant content UNCHANGED (thinking blocks included) plus one user message with all tool results,
+ * and calls again. The system prompt and tools are fixed here, so a client cannot change them.
+ *
+ * Abuse guard (the chat is for the planner, not a free general-purpose AI):
+ *   - every model turn counts against a daily per-user budget (table chat_usage, migrations
+ *     20261211120000_chat_usage.sql and 20261212120000_chat_usage_remaining.sql):
+ *     CHAT_DAILY_TURNS_FREE / CHAT_DAILY_TURNS_PRO. A turn, not a typed message, because a modified
+ *     client could hide questions inside tool results. A turn whose model call fails is given back;
+ *   - only text and tool results from the user: no images, files or documents;
+ *   - typed text is capped (MAX_TYPED), so whole documents cannot be pasted in;
+ *   - the reply is capped (max_tokens) and the system prompt keeps the topic to plans and memory.
+ *
+ * Every model turn logs one JSON line `{"ev":"chat_usage",...}` with its token counts (cache hits
+ * included), for cost tracking in the function logs.
+ *
+ * Eval: `x-planner-token: <PLANNER_TOKEN>` instead of a user token (scripts/ai-eval/chat.ts);
+ * that secret is never in the app, and eval turns do not touch any user's budget.
+ *
+ * Secrets: ANTHROPIC_API_KEY; optional CHAT_MODEL, CHAT_EFFORT, CHAT_DAILY_TURNS_FREE,
+ * CHAT_DAILY_TURNS_PRO, CHAT_CACHE_TTL, PLANNER_TOKEN.
+ */
+const MODEL = Deno.env.get('CHAT_MODEL') ?? 'claude-opus-5-5';
+const EFFORT = (Deno.env.get('CHAT_EFFORT') ?? 'low') as 'low' | 'medium' | 'high';
+const MAX_BODY = 600_000;
+const MAX_MESSAGES = 240;
+/** What a user may type in one message (the app stops at 2000; a little slack for its trimming). */
+const MAX_TYPED = 2200;
+/** The app's <context> block (time, lists, up to 45 task lines). */
+const MAX_CONTEXT = 16_000;
+/** One tool result (JSON from the phone's database). */
+const MAX_TOOL_RESULT = 40_000;
+const DAILY_FREE = Number(Deno.env.get('CHAT_DAILY_TURNS_FREE') ?? 60);
+const DAILY_PRO = Number(Deno.env.get('CHAT_DAILY_TURNS_PRO') ?? 300);
+/**
+ * Cache lifetime of the fixed prefix (tools + system prompt). It is the same for every user, so one
+ * write serves everybody's requests until it expires; at 1h it stays warm between sparse chat
+ * messages instead of being written again (at 1.25x) after every 5-minute gap. '5m' turns that off.
+ */
+const PREFIX_TTL = (Deno.env.get('CHAT_CACHE_TTL') === '5m' ? '5m' : '1h') as '5m' | '1h';
+
+const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
+
+/**
+ * Tokens already checked with the auth server, until min(token expiry, 5 min). A tool round trip
+ * makes several requests in a row; checking each one again would add a network hop every time.
+ */
+const verified = new Map<string, { until: number; userId: string; pro: boolean }>();
+const VERIFY_TTL = 5 * 60_000;
+
+function tokenExpiry(token: string): number {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** The caller's id and plan, or null when not signed in. Cached per token (see `verified`). */
+async function caller(req: Request): Promise<{ userId: string; pro: boolean } | null> {
+  const token = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
+  if (!token) return null;
+  const now = Date.now();
+  const hit = verified.get(token);
+  if (hit && hit.until > now) return hit;
+  const user = await userFromRequest(req);
+  if (!user) return null;
+  const entry = { until: Math.min(tokenExpiry(token) || now + VERIFY_TTL, now + VERIFY_TTL), userId: user.id, pro: await isPro(user.id) };
+  if (verified.size > 1000) verified.clear();
+  verified.set(token, entry);
+  return entry;
+}
+
+/** Takes one turn from today's budget: the turns left after it, or -1 when used up. Throws when the database is not migrated. */
+async function takeTurn(userId: string, pro: boolean): Promise<number> {
+  const { data, error } = await adminClient().rpc('chat_take', { p_user: userId, p_limit: pro ? DAILY_PRO : DAILY_FREE });
+  if (error) throw new Error(`chat_take: ${error.message}`);
+  return typeof data === 'number' ? data : -1;
+}
+
+/** The model call failed: the user got nothing, so the turn goes back. Never throws. */
+async function refundTurn(userId: string): Promise<void> {
+  const { error } = await adminClient().rpc('chat_refund_turn', { p_user: userId });
+  if (error) console.error('[quota] refund', error.message);
+}
+
+/** One log line per model turn: what it cost, cache hits included. Ids are shortened. */
+function logUsage(userId: string | null, m: Anthropic.Beta.BetaMessage) {
+  const u = m.usage;
+  console.log(
+    JSON.stringify({
+      ev: 'chat_usage',
+      user: userId ? userId.slice(0, 8) : 'eval',
+      model: m.model,
+      stop: m.stop_reason,
+      in: u.input_tokens,
+      cache_read: u.cache_read_input_tokens ?? 0,
+      cache_write: u.cache_creation_input_tokens ?? 0,
+      out: u.output_tokens,
+    }),
+  );
+}
+
+type Block = { type?: unknown; text?: unknown; content?: unknown };
+
+/**
+ * Checks what a client may send. Returns an error code or null. User turns carry only text (the
+ * app's <context> block and the typed words) and tool results; assistant turns are passed back as
+ * the model wrote them (the API itself checks their thinking blocks).
+ */
+function invalid(messages: unknown[]): string | null {
+  for (const m of messages) {
+    if (!m || typeof m !== 'object') return 'bad_request';
+    const { role, content } = m as { role?: unknown; content?: unknown };
+    if (role === 'assistant') {
+      if (typeof content !== 'string' && !Array.isArray(content)) return 'bad_request';
+      continue;
+    }
+    if (role !== 'user') return 'bad_request'; // «system» turns come from this server alone
+    const blocks: Block[] = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : [];
+    if (blocks.length === 0) return 'bad_request';
+    const texts = blocks.filter((b) => b?.type === 'text');
+    if (texts.length > 2) return 'bad_request';
+    for (const b of blocks) {
+      if (b?.type === 'text') {
+        if (typeof b.text !== 'string') return 'bad_request';
+        const isContext = b.text.startsWith('<context>');
+        if (isContext ? b.text.length > MAX_CONTEXT : b.text.length > MAX_TYPED) return isContext ? 'bad_request' : 'message_too_long';
+      } else if (b?.type === 'tool_result') {
+        if (typeof b.content !== 'string' || b.content.length > MAX_TOOL_RESULT) return 'bad_request';
+      } else {
+        return 'bad_request'; // images, documents, anything else
+      }
+    }
+  }
+  return null;
+}
+
+function params(messages: Anthropic.Beta.BetaMessageParam[]) {
+  return {
+    model: MODEL,
+    max_tokens: 8000, // thinking plus a short phone reply; long texts are out of scope
+    betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
+    fallbacks: 'default' as const,
+    // Thinking blocks are bound to the system prompt and tools they were written under. A chat saved
+    // on the phone before a prompt or tool change would otherwise fail with 400 on every request;
+    // with drop_block the API drops those old blocks and answers (the reasoning in them is lost, the
+    // conversation itself is kept).
+    thinking: { type: 'adaptive' as const, block_binding: { prefix_mismatch_behavior: 'drop_block' as const } },
+    output_config: { effort: EFFORT },
+    cache_control: { type: 'ephemeral' as const }, // caches the growing conversation between tool rounds
+    system: [{ type: 'text' as const, text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' as const, ttl: PREFIX_TTL } }],
+    tools: TOOLS as unknown as Anthropic.Beta.BetaToolUnion[],
+    messages,
+  };
+}
+
+/** Typed API errors → short codes for the app (never raw provider messages). */
+function errorCode(e: unknown): { code: string; status: number } {
+  if (e instanceof Anthropic.BadRequestError) {
+    console.error('anthropic 400', e.message);
+    return { code: 'bad_request', status: 400 };
+  }
+  if (e instanceof Anthropic.RateLimitError) return { code: 'rate_limited', status: 429 };
+  if (e instanceof Anthropic.AuthenticationError) {
+    console.error('anthropic auth', e.message);
+    return { code: 'server_misconfigured', status: 500 };
+  }
+  if (e instanceof Anthropic.APIError) {
+    console.error('anthropic', e.status, e.message);
+    return { code: 'ai_failed', status: 502 };
+  }
+  console.error('chat', e);
+  return { code: 'ai_failed', status: 502 };
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const evalToken = Deno.env.get('PLANNER_TOKEN');
+  const isEval = !!evalToken && req.headers.get('x-planner-token') === evalToken;
+  let who: { userId: string; pro: boolean } | null = null;
+  try {
+    if (!isEval) {
+      who = await caller(req);
+      if (!who) return json({ error: 'unauthorized' }, 401);
+    }
+  } catch (e) {
+    console.error('[auth]', e);
+    return json({ error: 'server_misconfigured' }, 500);
+  }
+
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) return json({ error: 'conversation_too_long' }, 413);
+  let messages: Anthropic.Beta.BetaMessageParam[];
+  try {
+    const body = JSON.parse(raw) as { messages?: unknown };
+    if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) throw new Error();
+    if ((body.messages[0] as { role?: string })?.role !== 'user') throw new Error();
+    const problem = invalid(body.messages);
+    if (problem) return json({ error: problem }, problem === 'message_too_long' ? 413 : 400);
+    messages = body.messages as Anthropic.Beta.BetaMessageParam[];
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+
+  /** Turns left today after this one; null for eval requests. */
+  let remaining: number | null = null;
+  if (who) {
+    try {
+      remaining = await takeTurn(who.userId, who.pro);
+      if (remaining < 0) return json({ error: 'daily_limit', remaining: 0 }, 429);
+    } catch (e) {
+      console.error('[quota]', e);
+      return json({ error: 'server_misconfigured' }, 500);
+    }
+  }
+  const userId = who?.userId ?? null;
+  const failed = async (e: unknown) => {
+    if (userId) await refundTurn(userId);
+    if (remaining != null) remaining++;
+    return errorCode(e);
+  };
+
+  if (!(req.headers.get('accept') ?? '').includes('text/event-stream')) {
+    try {
+      const response = await anthropic.beta.messages.create(params(messages));
+      logUsage(userId, response);
+      return json({ content: response.content, stop_reason: response.stop_reason, remaining });
+    } catch (e) {
+      const { code, status } = await failed(e);
+      return json({ error: code, remaining }, status);
+    }
+  }
+
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      try {
+        const stream = anthropic.beta.messages.stream(params(messages));
+        stream.on('text', (t) => send('text', { t }));
+        const final = await stream.finalMessage();
+        logUsage(userId, final);
+        send('done', { content: final.content, stop_reason: final.stop_reason, remaining });
+      } catch (e) {
+        send('error', { error: (await failed(e)).code, remaining });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(body, {
+    headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' },
+  });
+});

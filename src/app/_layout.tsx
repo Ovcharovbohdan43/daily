@@ -122,6 +122,8 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
           <Stack.Screen name="evening" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="week" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="assistant-intro" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+          <Stack.Screen name="memory" options={{ presentation: 'modal', title: t.memory.title }} />
         </Stack>
         <UndoToast />
       </ThemeProvider>

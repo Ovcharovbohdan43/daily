@@ -98,4 +98,17 @@ export const migrations: string[] = [
   `ALTER TABLE tasks ADD COLUMN nag_min INTEGER;`,
   // v5: any file as an attachment, with its original name
   `ALTER TABLE attachments ADD COLUMN name TEXT;`,
+  // v6: the assistant's memory (facts the user asked it to keep). The full-text index over it is
+  // created outside migrations (src/db/memory-index.ts): FTS5 is missing on web, and a failed
+  // CREATE VIRTUAL TABLE here would block the whole app from starting.
+  `
+  CREATE TABLE IF NOT EXISTS memories (
+    id          TEXT PRIMARY KEY NOT NULL,
+    text        TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    deleted_at  INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at);
+  `,
 ];

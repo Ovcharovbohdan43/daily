@@ -1,10 +1,12 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActionSheetIOS, Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import { DailyAvatar } from '@/components/daily-avatar';
 import { Icon } from '@/components/icon';
 import { Radius, Spacing } from '@/constants/theme';
 import {
@@ -234,6 +236,7 @@ export default function SettingsScreen() {
         </View>
 
         <View style={[styles.card, styles.gap, { backgroundColor: theme.surface }]}>
+          <Row icon="brain.head.profile" label={t.memory.settingsRow} onPress={() => router.push('/memory')} />
           <Row icon="questionmark.circle.fill" label={t.onboarding.replay} onPress={() => router.push('/onboarding')} />
         </View>
 
@@ -376,6 +379,14 @@ export default function SettingsScreen() {
             ))
           )}
         </View>
+
+        <View style={styles.about}>
+          <DailyAvatar size={56} />
+          <AppText variant="bodyStrong">Daily</AppText>
+          <AppText variant="caption" color="textSecondary">
+            {t.settings.version(Constants.expoConfig?.version ?? '')}
+          </AppText>
+        </View>
       </ScrollView>
     </>
   );
@@ -462,6 +473,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: Spacing.lg, paddingBottom: 60 },
   gap: { marginTop: Spacing.md },
   sectionTitle: { paddingTop: Spacing.lg, paddingBottom: Spacing.sm, paddingHorizontal: Spacing.xs },
+  about: { alignItems: 'center', gap: Spacing.xs, paddingTop: Spacing.xxl, paddingBottom: Spacing.lg },
   note: { paddingHorizontal: Spacing.xs, paddingVertical: Spacing.sm },
   card: { borderRadius: Radius.md, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: 14 },

@@ -94,6 +94,10 @@ export default function TodayScreen() {
     <View>
       <TodaySummary now={now} remaining={data?.length} overdue={overdueNow} onAllDone={celebrate} />
       <Segmented value={view} onChange={changeView} />
+      {/* Nothing left open, but things were done today: celebrate instead of an empty screen. */}
+      {data && data.length === 0 && done.length > 0 ? (
+        <EmptyState image="done" compact title={t.today.allDoneTitle} hint={t.today.allDoneHint} />
+      ) : null}
     </View>
   );
 
@@ -111,7 +115,7 @@ export default function TodayScreen() {
           automaticallyAdjustKeyboardInsets
           renderSectionHeader={renderHeader}
           renderItem={({ item, section }) => <SwipeableTaskRow task={item} now={now} timeOnly={section.timeOnly} />}
-          ListEmptyComponent={<EmptyState icon="checkmark.seal" title={t.today.emptyTitle} hint={t.today.emptyHint} />}
+          ListEmptyComponent={<EmptyState image="today" title={t.today.emptyTitle} hint={t.today.emptyHint} />}
         />
       ) : (
         <SectionList

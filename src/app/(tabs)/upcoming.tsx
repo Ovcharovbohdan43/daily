@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 
@@ -10,7 +9,7 @@ import { listStyles, Screen } from '@/components/screen';
 import { SearchBar } from '@/components/search-bar';
 import { SearchResults } from '@/components/search-results';
 import { SettingsButton } from '@/components/settings-button';
-import { Stagger } from '@/components/stagger';
+import { Stagger, useIntro } from '@/components/stagger';
 import { SwipeableTaskRow } from '@/components/swipeable-task-row';
 import { Radius, Spacing } from '@/constants/theme';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
@@ -33,9 +32,8 @@ export default function UpcomingScreen() {
   const [q, setQ] = useState('');
   const searching = q.trim().length > 0;
   const tasks = useLiveQuery(useCallback(() => listAllOpen(), []));
-  // Bumped every time the tab opens: remounts the lists so the cards fill in one by one again.
-  const [run, setRun] = useState(0);
-  useFocusEffect(useCallback(() => setRun((n) => n + 1), []));
+  // Cards fill in one by one only on the first visit after the app starts; later the tab just shows them.
+  const intro = useIntro('upcoming', tasks !== undefined);
 
   const today = startOfDay(now).getTime();
   const days = useMemo(() => Array.from({ length: STRIP_DAYS }, (_, i) => addDays(today, i).getTime()), [today]);
@@ -107,7 +105,7 @@ export default function UpcomingScreen() {
         <SearchResults query={q} now={now} />
       ) : (
         <>
-          <ScrollView key={`strip_${run}`} horizontal showsHorizontalScrollIndicator={false} style={styles.stripScroll} contentContainerStyle={styles.strip}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.stripScroll} contentContainerStyle={styles.strip}>
             {days.map((d, di) => {
               const date = new Date(d);
               const isSel = selected === d;
@@ -115,7 +113,7 @@ export default function UpcomingScreen() {
               const count = byDay.get(d)?.length ?? 0;
               const weekend = date.getDay() === 0 || date.getDay() === 6;
               return (
-                <Stagger key={d} index={di} horizontal>
+                <Stagger key={d} index={di} horizontal active={intro}>
                 <Pressable
                   onPress={() => {
                     Haptics.selectionAsync();
@@ -141,7 +139,7 @@ export default function UpcomingScreen() {
 
           {selected != null ? (
             <FlatList
-              key={`day_${selected}_${run}`}
+              key={`day_${selected}`}
               data={selectedTasks}
               keyExtractor={(t) => `${t.id}_${t.remindAt}`}
               contentContainerStyle={listStyles.content}
@@ -151,32 +149,31 @@ export default function UpcomingScreen() {
                 </AppText>
               }
               renderItem={({ item, index }) => (
-                <Stagger index={index}>
+                <Stagger index={index} active={intro}>
                   <SwipeableTaskRow task={item} now={now} timeOnly />
                 </Stagger>
               )}
-              ListEmptyComponent={<EmptyState icon="sun.max" title={t.upcoming.freeDay} hint={t.upcoming.freeDayHint} />}
+              ListEmptyComponent={<EmptyState image="today" compact title={t.upcoming.freeDay} hint={t.upcoming.freeDayHint} />}
             />
           ) : (
             <SectionList
-              key={`all_${run}`}
-              sections={sections}
+                            sections={sections}
               keyExtractor={(t) => t.id}
               contentContainerStyle={listStyles.content}
               stickySectionHeadersEnabled={false}
               renderSectionHeader={({ section }) => (
-                <Stagger index={order.get(section.data[0]?.id) ?? 0}>
+                <Stagger index={order.get(section.data[0]?.id) ?? 0} active={intro}>
                   <AppText variant="section" color="textSecondary" style={listStyles.sectionHeader}>
                     {section.title}
                   </AppText>
                 </Stagger>
               )}
               renderItem={({ item, section }) => (
-                <Stagger index={order.get(item.id) ?? 0}>
+                <Stagger index={order.get(item.id) ?? 0} active={intro}>
                   <SwipeableTaskRow task={item} now={now} timeOnly={!section.monthly} />
                 </Stagger>
               )}
-              ListEmptyComponent={<EmptyState icon="calendar" title={t.upcoming.emptyTitle} hint={t.upcoming.emptyHint} />}
+              ListEmptyComponent={<EmptyState image="upcoming" title={t.upcoming.emptyTitle} hint={t.upcoming.emptyHint} />}
             />
           )}
         </>

@@ -2,7 +2,7 @@
 type Listener = () => void;
 const listeners = new Map<string, Set<Listener>>();
 
-export type AppEvent = 'tasks:changed';
+export type AppEvent = 'tasks:changed' | 'memory:changed';
 
 export function on(event: AppEvent, fn: Listener): () => void {
   if (!listeners.has(event)) listeners.set(event, new Set());

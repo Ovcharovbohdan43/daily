@@ -9,6 +9,7 @@ import { TASKS_SCHEMA } from './schema.ts';
  *   audio    (optional) recorded speech, m4a
  *   text     (optional) typed or already recognised text
  *   context  JSON: { now: "YYYY-MM-DDTHH:MM", weekday, timezone, lists: [{ id, name }] }
+ *   mode     (optional) "transcribe": only speech to text, no tasks (voice input in the assistant chat)
  * Header: Authorization: Bearer <user access token>  (the app, signed-in users only)
  *     or x-planner-token: <PLANNER_TOKEN>             (eval script; this secret is never in the app)
  * → { transcript, tasks }
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
     }
   }
   transcript = transcript.slice(0, MAX_TEXT);
-  if (!transcript) return json({ transcript: '', tasks: [] });
+  if (!transcript || form.get('mode') === 'transcribe') return json({ transcript, tasks: [] });
 
   // 2. Text → tasks
   try {

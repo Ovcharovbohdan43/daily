@@ -1,9 +1,9 @@
+import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, {
   Easing,
-  useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -12,51 +12,44 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Polyline } from 'react-native-svg';
 
+import { Brand, Ratio } from '@/constants/images';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useT } from '@/i18n';
 import { greeting } from '@/lib/dates';
 
-/** Must match the native splash in app.json (background, logo width) so the hand-over is invisible. */
-export const LAUNCH_BG = '#2F6BFF';
-const TILE = 96;
-const CHECK = '#2F6BFF';
-/** Check mark in tile units, same geometry as assets/images/splash-icon.png. */
-const POINTS = [
-  [0.28, 0.52],
-  [0.44, 0.67],
-  [0.73, 0.36],
-].map(([x, y]) => `${x * TILE},${y * TILE}`).join(' ');
-const CHECK_LEN = TILE * (Math.hypot(0.16, 0.15) + Math.hypot(0.29, 0.31));
+/**
+ * Must match the native splash in app.json (backgroundColor / dark.backgroundColor, imageWidth and
+ * the same mascot picture), so the hand-over from the native splash is invisible.
+ */
+export const LAUNCH_BG = { light: '#FFFFFF', dark: '#000000' } as const;
+export const LAUNCH_LOGO_WIDTH = 160;
 /** The intro plays at least this long, even when the app is ready sooner. */
 const MIN_MS = 1100;
 
-const AnimatedPolyline = Animated.createAnimatedComponent(Polyline);
-
 /**
- * Animated launch screen over the app. Starts exactly like the native splash (white tile on
- * blue), redraws the check mark, shows the name and a greeting, then the tile zooms and the
- * whole layer fades away once `ready` is true. Works in Expo Go too, where there is no custom splash.
+ * Animated launch screen over the app. Starts exactly like the native splash (Daily the dog on
+ * white, or on black in dark mode), gives the dog a small bounce, shows the name and a greeting under it, then
+ * the logo lifts and the whole layer fades away once `ready` is true. Works in Expo Go too, where
+ * there is no custom native splash.
  */
-export function LaunchScreen({ ready, langReady, onDone }: { ready: boolean; /** Saved language applied: the name and greeting may appear. */ langReady: boolean; onDone: () => void }) {
+export function LaunchScreen({ ready, langReady, onDone }: { ready: boolean; /** Saved language applied: the greeting may appear. */ langReady: boolean; onDone: () => void }) {
   const reduced = useReducedMotion();
+  const dark = useColorScheme() === 'dark';
   const [startedAt] = useState(() => Date.now());
   // Re-renders when the saved language loads, a moment after start.
   const t = useT();
   const hello = greeting(startedAt);
-  const draw = useSharedValue(1); // 1 = drawn (as on the native splash), animated 0 -> 1
-  const tile = useSharedValue(1);
+  const logo = useSharedValue(1);
   const text = useSharedValue(0);
   const exit = useSharedValue(0);
 
   useEffect(() => {
     if (reduced) return;
-    draw.value = 0;
-    draw.value = withDelay(120, withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }));
-    tile.value = withSequence(withTiming(0.92, { duration: 120 }), withSpring(1, { damping: 9, stiffness: 160 }));
-  }, [reduced, draw, tile]);
+    logo.value = withSequence(withTiming(0.94, { duration: 140 }), withSpring(1, { damping: 8, stiffness: 150 }));
+  }, [reduced, logo]);
 
-  // The text waits for the saved language, so it never flashes in the wrong one.
+  // The greeting waits for the saved language, so it never flashes in the wrong one.
   useEffect(() => {
     if (!langReady) return;
     const wait = reduced ? 0 : Math.max(0, 380 - (Date.now() - startedAt));
@@ -73,10 +66,9 @@ export function LaunchScreen({ ready, langReady, onDone }: { ready: boolean; /**
     return () => clearTimeout(timer);
   }, [ready, reduced, startedAt, exit, onDone]);
 
-  const checkProps = useAnimatedProps(() => ({ strokeDashoffset: CHECK_LEN * (1 - draw.value) }));
-  const tileStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: tile.value * (1 + exit.value * 0.6) }],
-    opacity: 1 - exit.value * 0.9,
+  const logoStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: logo.value * (1 + exit.value * 0.25) }, { translateY: -exit.value * 24 }],
+    opacity: 1 - exit.value,
   }));
   const textStyle = useAnimatedStyle(() => ({
     opacity: text.value * (1 - exit.value),
@@ -84,38 +76,28 @@ export function LaunchScreen({ ready, langReady, onDone }: { ready: boolean; /**
   }));
   const rootStyle = useAnimatedStyle(() => ({ opacity: 1 - exit.value }));
 
+  const height = LAUNCH_LOGO_WIDTH / Ratio.mascot;
+
   return (
     <Animated.View
-      style={[StyleSheet.absoluteFill, styles.root, rootStyle]}
+      style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: dark ? LAUNCH_BG.dark : LAUNCH_BG.light }, rootStyle]}
       pointerEvents={ready ? 'none' : 'auto'}
       // The native splash is still on screen; hide it only once this identical layer is drawn.
       onLayout={() => SplashScreen.hide()}>
-      <Animated.View style={[styles.tile, tileStyle]}>
-        <Svg width={TILE} height={TILE}>
-          <AnimatedPolyline
-            points={POINTS}
-            fill="none"
-            stroke={CHECK}
-            strokeWidth={TILE * 0.11}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray={`${CHECK_LEN} ${CHECK_LEN}`}
-            animatedProps={checkProps}
-          />
-        </Svg>
+      <Animated.View style={logoStyle}>
+        <Image source={Brand.mascot} style={{ width: LAUNCH_LOGO_WIDTH, height }} contentFit="contain" transition={0} />
       </Animated.View>
-      <Animated.View style={[styles.texts, textStyle]}>
-        <Animated.Text style={styles.name}>{t.launch.name}</Animated.Text>
-        <Animated.Text style={styles.hello}>{hello}</Animated.Text>
+      <Animated.View style={[styles.texts, { marginTop: height / 2 + 20 }, textStyle]}>
+        <Animated.Text style={[styles.name, { color: dark ? '#FFFFFF' : '#111114' }]}>{t.launch.name}</Animated.Text>
+        <Animated.Text style={[styles.hello, { color: dark ? 'rgba(255,255,255,0.75)' : 'rgba(17,17,20,0.6)' }]}>{hello}</Animated.Text>
       </Animated.View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { backgroundColor: LAUNCH_BG, alignItems: 'center', justifyContent: 'center', zIndex: 100 },
-  tile: { width: TILE, height: TILE, borderRadius: TILE * 0.23, backgroundColor: '#FFFFFF' },
-  texts: { position: 'absolute', top: '50%', marginTop: TILE / 2 + 28, alignItems: 'center', gap: 4 },
-  name: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: 0.3 },
-  hello: { color: 'rgba(255,255,255,0.8)', fontSize: 16, fontWeight: '500' },
+  root: { alignItems: 'center', justifyContent: 'center', zIndex: 100 },
+  texts: { position: 'absolute', top: '50%', alignItems: 'center', gap: 4 },
+  name: { fontSize: 30, fontWeight: '800', letterSpacing: 0.5 },
+  hello: { fontSize: 17, fontWeight: '600' },
 });

@@ -50,8 +50,16 @@ export function VoiceCapture({
   beforeStart,
   autoStart,
   centered,
+  compact,
+  label,
+  processingHint,
   ref,
 }: {
+  /** Small round button only, no hint (the assistant chat's input bar). */
+  compact?: boolean;
+  /** Button label for screen readers and the line under «Готово» while processing, when not about tasks. */
+  label?: string;
+  processingHint?: string;
   /** Big round button in the middle with the hint under it (bottom of the add screen). */
   centered?: boolean;
   busy: boolean;
@@ -151,27 +159,31 @@ export function VoiceCapture({
 
   return (
     <>
-      <View style={centered ? styles.column : styles.row}>
+      <View style={compact ? undefined : centered ? styles.column : styles.row}>
         <Pressable
           onPress={start}
           disabled={busy || starting || recording}
           accessibilityRole="button"
-          accessibilityLabel={t.ai.micHint}
+          accessibilityLabel={label ?? t.ai.micHint}
           style={({ pressed }) => [
             styles.button,
             centered && styles.buttonBig,
+            compact && styles.buttonSmall,
             { backgroundColor: theme.accent, opacity: pressed ? 0.75 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] },
           ]}>
-          <Icon name="mic.fill" size={centered ? 28 : 24} color="accentText" />
+          <Icon name="mic.fill" size={compact ? 16 : centered ? 28 : 24} color="accentText" />
         </Pressable>
-        <AppText variant="caption" color="textSecondary" style={centered ? styles.centerHint : styles.flex}>
-          {t.ai.micHint}
-        </AppText>
+        {compact ? null : (
+          <AppText variant="caption" color="textSecondary" style={centered ? styles.centerHint : styles.flex}>
+            {t.ai.micHint}
+          </AppText>
+        )}
       </View>
 
       <Modal visible={recording || busy} transparent animationType="fade" statusBarTranslucent>
         <Overlay
           processing={!recording}
+          processingHint={processingHint}
           level={level}
           levels={levels}
           time={time}
@@ -186,6 +198,7 @@ export function VoiceCapture({
 
 function Overlay({
   processing,
+  processingHint,
   level,
   levels,
   time,
@@ -194,6 +207,7 @@ function Overlay({
   onCancel,
 }: {
   processing: boolean;
+  processingHint?: string;
   level: ReturnType<typeof useSharedValue<number>>;
   levels: number[];
   time: string;
@@ -241,7 +255,7 @@ function Overlay({
           {processing ? t.ai.processing : time}
         </AppText>
         <AppText color={quiet ? 'danger' : 'textSecondary'} style={styles.center}>
-          {processing ? t.ai.processingHint : quiet ? t.ai.quiet : t.ai.listening}
+          {processing ? (processingHint ?? t.ai.processingHint) : quiet ? t.ai.quiet : t.ai.listening}
         </AppText>
       </View>
 
@@ -297,6 +311,7 @@ const styles = StyleSheet.create({
   buttonBig: { width: 68, height: 68, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   centerHint: { textAlign: 'center' },
   button: { width: 56, height: 56, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center' },
+  buttonSmall: { width: 36, height: 36, marginBottom: 2 },
   flex: { flex: 1 },
   overlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center' },
   top: { gap: Spacing.sm, paddingHorizontal: Spacing.xl, alignItems: 'center' },
