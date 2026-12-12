@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActionSheetIOS, Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { DailyAvatar } from '@/components/daily-avatar';
@@ -33,6 +33,7 @@ import { LANGS, useLang, useT } from '@/i18n';
 import { setLang } from '@/i18n/persist';
 import { formatWhen } from '@/lib/dates';
 import { emit, on } from '@/lib/events';
+import { showActionSheet } from '@/lib/action-sheet';
 
 
 export default function SettingsScreen() {
@@ -50,7 +51,7 @@ export default function SettingsScreen() {
 
   const doExport = () => {
     const options = [t.backup.withPhotos, t.backup.withoutPhotos, t.common.cancel];
-    ActionSheetIOS.showActionSheetWithOptions({ title: t.backup.exportTitle, message: t.backup.privacy, options, cancelButtonIndex: 2 }, async (i) => {
+    showActionSheet({ title: t.backup.exportTitle, message: t.backup.privacy, options, cancelButtonIndex: 2 }, async (i) => {
       if (i === 2) return;
       setBusy(true);
       try {

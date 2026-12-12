@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { ActionSheetHost } from '@/components/action-sheet-host';
 import { LaunchScreen } from '@/components/launch-screen';
 import { Onboarding } from '@/components/onboarding';
+import { PromptHost } from '@/components/prompt-host';
 import { UndoToast } from '@/components/undo-toast';
 import { getMeta, initDatabase, setMeta } from '@/db/client';
 import { startAccount } from '@/features/account/session';
@@ -129,6 +131,8 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
           <Stack.Screen name="paywall" options={{ presentation: 'modal', headerShown: false }} />
         </Stack>
         <UndoToast />
+        <ActionSheetHost />
+        <PromptHost />
       </ThemeProvider>
     </GestureHandlerRootView>
   );

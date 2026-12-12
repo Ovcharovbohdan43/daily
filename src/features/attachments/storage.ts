@@ -2,13 +2,14 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
-import { ActionSheetIOS, Alert, Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import { db } from '@/db/client';
 import type { Attachment } from '@/features/tasks/types';
 import { tr } from '@/i18n';
 import { emit } from '@/lib/events';
 import { newId } from '@/lib/id';
+import { showActionSheet } from '@/lib/action-sheet';
 
 import type { PickedFile } from './types';
 
@@ -137,7 +138,7 @@ export async function pickDocuments(): Promise<PickedFile[]> {
 export function pickAttachments(): Promise<PickedFile[]> {
   const t = tr();
   return new Promise((resolve, reject) =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    showActionSheet(
       { options: [t.photos.take, t.photos.library, t.photos.file, t.common.cancel], cancelButtonIndex: 3 },
       (i) => {
         const pick = [pickFromCamera, pickFromLibrary, pickDocuments][i];

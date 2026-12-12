@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { nthOfMonth, parseRule, rule, splitRule, untilForCount, withUntil } from '@/features/tasks/recurrence';
@@ -8,6 +8,8 @@ import { REPEAT_RULES, repeatLabel, type RepeatRule } from '@/features/tasks/typ
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
 import { addMonths, atTime, endOfDay } from '@/lib/dates';
+import { showActionSheet } from '@/lib/action-sheet';
+import { showPrompt } from '@/lib/prompt';
 
 import { AppText } from './app-text';
 import { Chip } from './chip';
@@ -112,7 +114,7 @@ function askEnd(anchor: number, base: RepeatRule, setEnd: (ts: number | null) =>
   const t = tr();
   const yearEnd = new Date(new Date(anchor).getFullYear(), 11, 31).getTime();
   const options = [t.repeatCustom.endInMonth, t.repeatCustom.endIn3Months, t.repeatCustom.endYearEnd, t.repeatCustom.endPickDate, t.repeatCustom.endAfterN, t.common.cancel];
-  ActionSheetIOS.showActionSheetWithOptions({ title: t.repeatCustom.endSheetTitle, options, cancelButtonIndex: options.length - 1 }, (i) => {
+  showActionSheet({ title: t.repeatCustom.endSheetTitle, options, cancelButtonIndex: options.length - 1 }, (i) => {
     if (i === 0) setEnd(endOfDay(addMonths(anchor, 1)).getTime());
     else if (i === 1) setEnd(endOfDay(addMonths(anchor, 3)).getTime());
     else if (i === 2) setEnd(endOfDay(yearEnd).getTime());
@@ -141,7 +143,7 @@ function askCustom(anchor: number, set: (r: RepeatRule) => void) {
     t.repeatCustom.lastday,
   ];
   const options = [...fixed, ...nthRules.map((r) => t.repeatCustom.nthOption(repeatLabel(r))), t.common.cancel];
-  ActionSheetIOS.showActionSheetWithOptions({ title: t.repeatCustom.sheetTitle, options, cancelButtonIndex: options.length - 1 }, (i) => {
+  showActionSheet({ title: t.repeatCustom.sheetTitle, options, cancelButtonIndex: options.length - 1 }, (i) => {
     if (i === 0) set(rule.days([new Date(anchor).getDay()]));
     else if (i === 1) set(rule.every(2, 'w'));
     else if (i === 2) askNumber((n) => set(rule.every(n, 'd')));
@@ -155,23 +157,10 @@ function askCustom(anchor: number, set: (r: RepeatRule) => void) {
 function askNumber(done: (n: number) => void, opts: { title?: string; hint?: string; max?: number } = {}) {
   const t = tr();
   const max = opts.max ?? 365;
-  Alert.prompt(
-    opts.title ?? t.repeatCustom.askN,
-    opts.hint ?? t.repeatCustom.askNHint,
-    [
-      { text: t.common.cancel, style: 'cancel' },
-      {
-        text: t.common.done,
-        onPress: (v?: string) => {
-          const n = parseInt(v ?? '', 10);
-          if (n >= 1 && n <= max) done(n);
-        },
-      },
-    ],
-    'plain-text',
-    '2',
-    'number-pad',
-  );
+  showPrompt({ title: opts.title ?? t.repeatCustom.askN, message: opts.hint ?? t.repeatCustom.askNHint, defaultValue: '2', keyboardType: 'number-pad' }, (v) => {
+    const n = parseInt(v, 10);
+    if (n >= 1 && n <= max) done(n);
+  });
 }
 
 const styles = StyleSheet.create({
