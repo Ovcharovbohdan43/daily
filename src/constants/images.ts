@@ -30,6 +30,29 @@ export const Ratio: Record<IllustrationName, number> = {
   mascot: 508 / 633,
 };
 
+/**
+ * Pictures that replace the plain icon tile of a list (by list id) on the «Списки» tab.
+ * Square, transparent WebP at 3x of the shown size.
+ */
+export const ListArt: Partial<Record<string, ImageSource>> = {
+  inbox: require('@/assets/images/lists/inbox.webp') as ImageSource,
+  work: require('@/assets/images/lists/work.webp') as ImageSource,
+  personal: require('@/assets/images/lists/personal.webp') as ImageSource,
+};
+
+/**
+ * The same for lists the user made (their ids are random): chosen by the list's icon, so any list
+ * with the cart gets the shopping picture.
+ */
+export const ListArtByIcon: Partial<Record<string, ImageSource>> = {
+  'cart.fill': require('@/assets/images/lists/shopping.webp') as ImageSource,
+};
+
+/** Picture for a list: by its id (built-in lists), else by its icon; undefined → the plain icon tile. */
+export function listArt(list: { id: string; icon: string }): ImageSource | undefined {
+  return ListArt[list.id] ?? ListArtByIcon[list.icon];
+}
+
 /** The logo's soft yellow, behind the avatar. */
 export const BRAND_YELLOW = '#FBF1B4';
 
