@@ -126,3 +126,65 @@ npx supabase functions deploy parse-tasks --no-verify-jwt --use-api
   `host.exp.Exponent,com.dailyplanner.app`).
 - Free tier limits: the built-in e-mail sender is rate-limited and custom e-mail templates (6-digit codes)
   need a custom SMTP provider (e.g. Resend). Set it up before inviting other users.
+
+## Pro и ИИ-кредиты (RevenueCat + App Store)
+
+Что платное: только ИИ. Ассистент «Дейли» работает с Pro или на купленных кредитах; диктовка бесплатна
+`PARSE_DAILY_FREE` раз в день (по умолчанию 5), дальше нужен Pro или кредиты. Планировщик, напоминания
+и всё остальное бесплатны.
+
+Как считается: каждый вызов ИИ списывает свою реальную себестоимость (токены по прайсу модели,
+распознавание по длине записи) из кошелька `ai_wallet`, миграция
+`supabase/migrations/20261214120000_ai_wallet.sql`. Pro получает месячный бюджет
+`AI_PRO_MONTHLY_MICROS` (по умолчанию $3 = 3000000), он обнуляется в начале каждого месяца по UTC.
+Пакеты добавляют кредиты, которые не сгорают и тратятся после месячных. В приложении всё показано в
+«ИИ-кредитах»: 1000 кредитов = месячный бюджет Pro. Код: `supabase/functions/_shared/wallet.ts`.
+
+### 1. App Store Connect
+- Подписки (одна группа, например «Daily Pro»): `daily_pro_monthly` ($5.99), `daily_pro_annual` ($39.99,
+  пробный период 7 дней как Introductory Offer).
+- Расходуемые покупки (Consumable): `daily_ai_pack_500` (+500 кредитов, $2.99), `daily_ai_pack_1500`
+  (+1500 кредитов, $6.99). Ид-ры пакетов зашиты в `PACKS` в `_shared/wallet.ts` и
+  `src/features/account/purchases.ts`: при переименовании правьте оба места.
+- Paid Apps Agreement, банковские и налоговые данные должны быть подписаны, иначе товары не загрузятся.
+
+### 2. RevenueCat
+- Проект, приложение iOS (bundle id `com.dailyplanner.app`), ключ App Store Connect API (In-App Purchase key).
+- Entitlement `daily_pro`, к нему обе подписки. Offering `default` (current) с пакетами Monthly и Annual.
+- Пакеты кредитов: добавьте товары в RevenueCat как consumable (в offering их класть не нужно,
+  приложение запрашивает их по ид-ру).
+- Ключи: публичный iOS SDK key (`appl_...`) в приложение; для разработки ключ Test Store (`test_...`,
+  `EXPO_PUBLIC_REVENUECAT_TEST_KEY`, в релизной сборке не используется); секретный ключ **API v2**
+  (`sk_...`, права на чтение customers, subscriptions, purchases, products) только на сервер.
+- Проект Daily: `projb2c07ce0` (сервер находит его сам, можно задать `REVENUECAT_PROJECT_ID`).
+
+### 3. Сервер
+```
+npx supabase db push        # миграция ai_wallet
+npx supabase secrets set REVENUECAT_SECRET_KEY=sk_... AI_PRO_MONTHLY_MICROS=3000000 PARSE_DAILY_FREE=5
+# когда в App Store вышла версия с экраном оплаты:
+npx supabase secrets set AI_PAYWALL=on
+npx supabase functions deploy sync-purchases chat parse-tasks --no-verify-jwt --use-api
+```
+Пока `AI_PAYWALL` не равен `on`, вызовы списываются и считаются, но никому не отказывают
+(старые версии приложения не знают экран оплаты). Необязательно: `REVENUECAT_ENTITLEMENT` (по умолчанию `daily_pro`), `REVENUECAT_ALLOW_SANDBOX` (по умолчанию
+`true`: покупки из TestFlight и проверки App Review засчитываются), `REVENUECAT_ALLOW_TEST_STORE`
+(по умолчанию засчитываются, только пока `AI_PAYWALL` выключен: покупки Test Store бесплатные).
+
+Сервер сам читает покупки из RevenueCat по REST API v2 (`sync-purchases`, а также чат и разбор, если
+Pro из App Store истёк: вдруг подписка продлилась). Вебхуки RevenueCat не нужны.
+
+### 4. Приложение
+- `.env`: `EXPO_PUBLIC_REVENUECAT_IOS_KEY=appl_...`, `EXPO_PUBLIC_PRIVACY_URL=https://...` (ссылка на
+  политику конфиденциальности на экране оплаты; Apple её требует).
+- Покупки работают только в development build или в сборке EAS, не в Expo Go
+  (в Expo Go SDK работает в режиме предпросмотра и принимает только Test Store key).
+- Экран оплаты: `src/app/paywall.tsx`, открывается из аккаунта, из ассистента и при упоре в лимит.
+
+### Модель
+Перед сменой модели прогоните сценарии на ней (запросы платные):
+```
+EVAL_MODEL=claude-haiku-5-5 npm run eval:chat
+EVAL_MODEL=claude-haiku-5-5 npm run eval:ai
+```
+Затем `npx supabase secrets set CHAT_MODEL=claude-haiku-5-5 CLAUDE_MODEL=claude-haiku-5-5`.

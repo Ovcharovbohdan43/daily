@@ -3,6 +3,7 @@
  * Runs the dictation cases against the deployed edge function and checks the result.
  *   npm run eval:ai             through the deployed function (EXPO_PUBLIC_AI_URL and PLANNER_TOKEN from .env)
  *   npm run eval:ai -- --local  straight to Claude with the same prompt and schema (ANTHROPIC_API_KEY in env)
+ * EVAL_MODEL=claude-haiku-5-5 runs the cases on another model (the deployed function allows it for eval only).
  * Every case is one real (billed) request.
  * Time is frozen to Wed 2026-12-09 14:20 so expectations are stable.
  */
@@ -101,7 +102,7 @@ async function remoteTasks(url: string, token: string, text: string): Promise<un
   const form = new FormData();
   form.append('context', JSON.stringify(buildContext(NOW, LISTS)));
   form.append('text', text);
-  const res = await fetch(url, { method: 'POST', headers: { 'x-planner-token': token }, body: form });
+  const res = await fetch(url, { method: 'POST', headers: { 'x-planner-token': token, ...(process.env.EVAL_MODEL ? { 'x-eval-model': process.env.EVAL_MODEL } : {}) }, body: form });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`HTTP ${res.status} ${JSON.stringify(data)}`);
   return data.tasks;

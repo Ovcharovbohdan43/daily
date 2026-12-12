@@ -1,23 +1,30 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { router, Stack } from 'expo-router';
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
+import { Illustrations, Ratio } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import {
   AccountError,
   deleteAccount,
   diagnose,
   refreshProfile,
-  resetPassword,
   signInWithApple,
   signInWithPassword,
   signOut,
+  resendEmailCode,
+  resetWithCode,
+  sendResetCode,
   signUp,
+  verifyEmailCode,
   useAccount,
 } from '@/features/account/session';
+import { openCustomerCenter, purchasesAvailable } from '@/features/account/purchases';
+import { syncPurchases, useAiStatus } from '@/features/account/wallet';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
@@ -65,6 +72,8 @@ function SignIn() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
+  /** After sign-up (or signing in unconfirmed): the e-mail code; after «forgot»: code + new password. */
+  const [step, setStep] = useState<{ kind: 'confirm' | 'reset'; email: string } | null>(null);
 
   useEffect(() => {
     AppleAuthentication.isAvailableAsync().then(setAppleAvailable, () => setAppleAvailable(false));
@@ -86,19 +95,28 @@ function SignIn() {
 
   const submit = () =>
     run(async () => {
-      if (mode === 'signIn') return signInWithPassword(email, password);
-      const res = await signUp(email, password);
-      if (res === 'confirm') {
-        Alert.alert(tr().account.confirmTitle, tr().account.confirmBody(email.trim()));
-        setMode('signIn');
+      if (mode === 'signIn') {
+        try {
+          await signInWithPassword(email, password);
+        } catch (e) {
+          // Registered but never confirmed: send a fresh code and ask for it.
+          if (e instanceof AccountError && e.message === tr().account.errors.notConfirmed) {
+            await resendEmailCode(email).catch(() => {});
+            setStep({ kind: 'confirm', email: email.trim() });
+            return;
+          }
+          throw e;
+        }
+        return;
       }
+      if ((await signUp(email, password)) === 'confirm') setStep({ kind: 'confirm', email: email.trim() });
     });
 
   const forgot = () =>
     run(async () => {
       if (!/\S+@\S+\.\S+/.test(email)) return void Alert.alert(tr().account.email);
-      await resetPassword(email);
-      Alert.alert(tr().account.resetSent);
+      await sendResetCode(email);
+      setStep({ kind: 'reset', email: email.trim() });
     });
 
   if (!accountsConfigured) {
@@ -106,6 +124,8 @@ function SignIn() {
   }
 
   const input = [styles.input, { backgroundColor: theme.surface, color: theme.text }];
+
+  if (step) return <CodeStep kind={step.kind} email={step.email} onBack={() => setStep(null)} />;
 
   return (
     <View style={styles.stack}>
@@ -185,6 +205,125 @@ function SignIn() {
   );
 }
 
+/**
+ * The 6-digit code from the e-mail: confirms a new account, or (kind «reset») sets a new password.
+ * Either way a correct code signs in, and the account screen switches to the signed-in view.
+ */
+function CodeStep({ kind, email, onBack }: { kind: 'confirm' | 'reset'; email: string; onBack: () => void }) {
+  const t = useT();
+  const theme = useTheme();
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** Seconds until «send again» works (Supabase allows one e-mail a minute). */
+  const [wait, setWait] = useState(60);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+
+  const valid = code.length === 6 && (kind === 'confirm' || password.length >= 8);
+
+  const submit = async (value = code) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (kind === 'confirm') await verifyEmailCode(email, value);
+      else {
+        await resetWithCode(email, value, password);
+        Alert.alert(tr().account.passwordChanged);
+      }
+    } catch (e) {
+      Alert.alert(e instanceof AccountError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (busy || wait > 0) return;
+    setBusy(true);
+    try {
+      await (kind === 'confirm' ? resendEmailCode(email) : sendResetCode(email));
+      setWait(60);
+      Alert.alert(tr().account.resent);
+    } catch (e) {
+      Alert.alert(e instanceof AccountError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const input = [styles.input, { backgroundColor: theme.surface, color: theme.text }];
+
+  return (
+    <View style={styles.stack}>
+      <Image source={Illustrations.mascot} style={[styles.codeArt, { aspectRatio: Ratio.mascot }]} contentFit="contain" transition={0} />
+      <AppText variant="title" style={styles.center}>
+        {kind === 'confirm' ? t.account.confirmTitle : t.account.resetTitle}
+      </AppText>
+      <AppText color="textSecondary" style={styles.center}>
+        {kind === 'confirm' ? t.account.codeSent(email) : t.account.resetBody(email)}
+      </AppText>
+      <TextInput
+        value={code}
+        onChangeText={(v) => {
+          const digits = v.replace(/\D/g, '').slice(0, 6);
+          setCode(digits);
+          // A confirmation needs nothing else: go as soon as the sixth digit is in (or pasted).
+          if (kind === 'confirm' && digits.length === 6) void submit(digits);
+        }}
+        placeholder="000000"
+        placeholderTextColor={theme.textSecondary}
+        style={[...input, styles.code]}
+        keyboardType="number-pad"
+        textContentType="oneTimeCode"
+        autoComplete="one-time-code"
+        maxLength={6}
+        autoFocus
+        accessibilityLabel={t.account.code}
+      />
+      {kind === 'reset' ? (
+        <TextInput
+          value={password}
+          onChangeText={setPassword}
+          placeholder={t.account.newPassword}
+          placeholderTextColor={theme.textSecondary}
+          style={input}
+          secureTextEntry
+          textContentType="newPassword"
+          autoComplete="new-password"
+          onSubmitEditing={valid ? () => void submit() : undefined}
+        />
+      ) : null}
+      <Pressable
+        onPress={() => void submit()}
+        disabled={!valid || busy}
+        style={({ pressed }) => [styles.primary, { backgroundColor: theme.accent, opacity: !valid || busy ? 0.4 : pressed ? 0.8 : 1 }]}>
+        {busy ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <AppText variant="bodyStrong" color="accentText">
+            {kind === 'confirm' ? t.account.confirm : t.account.savePassword}
+          </AppText>
+        )}
+      </Pressable>
+      <Pressable onPress={resend} disabled={wait > 0 || busy} hitSlop={8}>
+        <AppText color={wait > 0 ? 'textSecondary' : 'accent'} style={styles.center}>
+          {wait > 0 ? t.account.resendIn(wait) : t.account.resend}
+        </AppText>
+      </Pressable>
+      <Pressable onPress={onBack} hitSlop={8}>
+        <AppText variant="caption" color="textSecondary" style={styles.center}>
+          {kind === 'confirm' ? t.account.changeEmail : t.account.back}
+        </AppText>
+      </Pressable>
+    </View>
+  );
+}
+
 /** Runs the sign-in chain check and shows each step; a screenshot of it pinpoints the problem. */
 async function runDiagnostics() {
   const lines = await diagnose().catch((e) => [`FAIL  ${String(e)}`]);
@@ -206,6 +345,7 @@ function SignedIn() {
   const t = useT();
   const theme = useTheme();
   const account = useAccount();
+  const ai = useAiStatus();
 
   const until = account.proUntil ? new Date(account.proUntil) : null;
   const planLabel = !account.pro
@@ -257,6 +397,44 @@ function SignedIn() {
             {planLabel}
           </AppText>
         </View>
+        {ai && (ai.pro || ai.bought > 0) ? (
+          <>
+            <View style={[styles.sep, { backgroundColor: theme.border }]} />
+            <View style={styles.row}>
+              <Icon name="sparkles" size={22} color="accent" />
+              <AppText style={styles.flex}>{t.paywall.credits}</AppText>
+              <AppText variant="bodyStrong" color="textSecondary">
+                {ai.monthLeft + ai.bought}
+              </AppText>
+            </View>
+          </>
+        ) : null}
+        <View style={[styles.sep, { backgroundColor: theme.border }]} />
+        <Pressable onPress={() => router.push('/paywall')} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+          <Icon name={account.pro ? 'plus.circle.fill' : 'star.circle.fill'} size={22} color="accent" />
+          <AppText color="accent" style={styles.flex}>
+            {account.pro ? t.account.buyCredits : t.account.getPro}
+          </AppText>
+          <Icon name="chevron.right" size={14} color="textSecondary" />
+        </Pressable>
+        {account.pro && purchasesAvailable() ? (
+          <>
+            <View style={[styles.sep, { backgroundColor: theme.border }]} />
+            <Pressable
+              onPress={() =>
+                openCustomerCenter()
+                  .then(() => syncPurchases())
+                  .catch((e) => console.warn('[account] customer center', e))
+              }
+              style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+              <Icon name="gearshape.fill" size={22} color="accent" />
+              <AppText color="accent" style={styles.flex}>
+                {t.account.manage}
+              </AppText>
+              <Icon name="chevron.right" size={14} color="textSecondary" />
+            </Pressable>
+          </>
+        ) : null}
       </View>
       <AppText variant="caption" color="textSecondary" style={styles.note}>
         {t.account.proHint}
@@ -286,6 +464,8 @@ const styles = StyleSheet.create({
   stack: { gap: Spacing.md },
   center: { textAlign: 'center' },
   lock: { alignSelf: 'center', width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.md },
+  codeArt: { height: 120, alignSelf: 'center' },
+  code: { fontSize: 28, letterSpacing: 10, textAlign: 'center', fontVariant: ['tabular-nums'] },
   apple: { height: 50 },
   input: { height: 50, borderRadius: Radius.md, paddingHorizontal: Spacing.md, fontSize: 17 },
   primary: { height: 50, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },

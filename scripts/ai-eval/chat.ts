@@ -5,6 +5,7 @@
  * model replies. Checks which tools it used and what it said.
  *   npm run eval:chat              all cases
  *   npm run eval:chat -- memory    only cases whose name contains «memory»
+ * EVAL_MODEL=claude-haiku-5-5 runs the cases on another model (the deployed function allows it for eval only).
  * Needs EXPO_PUBLIC_AI_URL (or EXPO_PUBLIC_CHAT_URL) and PLANNER_TOKEN in .env. Every model turn is
  * a real (billed) request; eval requests do not use any user's daily budget.
  * Time is frozen to Wed 2026-12-09 14:20 so expectations are stable.
@@ -150,7 +151,7 @@ function fakeTools(c: Case) {
 async function turn(url: string, token: string, messages: Message[]): Promise<{ content: Block[]; stop_reason: string | null }> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'x-planner-token': token, 'Content-Type': 'application/json' },
+    headers: { 'x-planner-token': token, 'Content-Type': 'application/json', ...(process.env.EVAL_MODEL ? { 'x-eval-model': process.env.EVAL_MODEL } : {}) },
     body: JSON.stringify({ messages }),
   });
   const data = await res.json().catch(() => ({}));

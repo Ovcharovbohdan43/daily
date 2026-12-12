@@ -1,6 +1,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
-import { adminClient, isEvalRequest, isPro, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
+import { adminClient, isEvalRequest, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
+import { available, modelCostMicros, PAYWALL_ON, proForAi, spend, transcriptionCostMicros } from '../_shared/wallet.ts';
 import { listsBlock, SYSTEM_PROMPT, type PromptList } from './prompt.ts';
 import { TASKS_SCHEMA } from './schema.ts';
 
@@ -14,14 +15,21 @@ import { TASKS_SCHEMA } from './schema.ts';
  *     or x-planner-token: <PLANNER_TOKEN>             (eval script; this secret is never in the app)
  * → { transcript, tasks }
  *
- * Every call (transcription included) counts against a daily per-user budget, table ai_usage
- * (migration 20261213120000_ai_limits.sql): PARSE_DAILY_FREE / PARSE_DAILY_PRO. A failed call is
- * given back. Over the budget: 429 { error: "daily_limit" }.
+ * Who pays (_shared/wallet.ts):
+ *   - free plan: PARSE_DAILY_FREE calls a day are free (table ai_usage, migration
+ *     20261213120000_ai_limits.sql); after that a call is charged to bought AI credits, and with none
+ *     left: 429 { error: "daily_limit", offer: "pro" } (the app offers Pro or a pack);
+ *   - Pro: every call is charged to the monthly allowance, then to credits; nothing left:
+ *     429 { error: "monthly_limit", offer: "pack" }. PARSE_DAILY_PRO calls a day stay as an abuse cap
+ *     (429 daily_limit).
+ * A failed call is given back and costs nothing beyond the speech recognition already done.
+ * Eval requests may pick the model with `x-eval-model` (one of EVAL_MODELS).
  *
  * Secrets (supabase secrets set ...): ANTHROPIC_API_KEY, OPENAI_API_KEY, PLANNER_TOKEN,
  * optional CLAUDE_MODEL, CLAUDE_EFFORT, TRANSCRIBE_MODEL, PARSE_DAILY_FREE, PARSE_DAILY_PRO.
  */
 const MODEL = Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-5-5';
+const EVAL_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
 const EFFORT = (Deno.env.get('CLAUDE_EFFORT') ?? 'low') as 'low' | 'medium' | 'high';
 const TRANSCRIBE_MODEL = Deno.env.get('TRANSCRIBE_MODEL') ?? 'gpt-transcribe';
 /** Tried in order when a model is rejected (400/404), e.g. retired or not enabled for the account. */
@@ -30,7 +38,8 @@ const TRANSCRIBE_FALLBACKS = [TRANSCRIBE_MODEL, 'gpt-4o-transcribe'].filter((m, 
 const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
 /** The whole multipart request: audio plus small text fields. Checked before it is read. */
 const MAX_REQUEST_BYTES = MAX_AUDIO_BYTES + 64 * 1024;
-const DAILY_FREE = Number(Deno.env.get('PARSE_DAILY_FREE') ?? 40);
+/** Free daily parses: 5 with the paywall on, the old 40 before (see PAYWALL_ON). */
+const DAILY_FREE = Number(Deno.env.get('PARSE_DAILY_FREE') ?? (PAYWALL_ON ? 5 : 40));
 const DAILY_PRO = Number(Deno.env.get('PARSE_DAILY_PRO') ?? 200);
 const MAX_TEXT = 6000;
 
@@ -75,12 +84,33 @@ Deno.serve(async (req) => {
     return json({ error: 'bad_context' }, 400);
   }
 
-  // Budget: one call, given back if the AI part fails below.
+  const evalModel = req.headers.get('x-eval-model') ?? '';
+  const model = isEval && EVAL_MODELS.has(evalModel) ? evalModel : MODEL;
+
+  // Budget: a free daily call, or one charged to the wallet (see the header comment).
+  let pro = false;
+  /** True when this call is charged to the wallet; false for the free daily calls and eval. */
+  let paid = false;
+  /** Whether a daily counter was taken (and is given back on failure). */
+  let counted = false;
   if (userId) {
     try {
-      const { data, error } = await adminClient().rpc('ai_take', { p_user: userId, p_limit: (await isPro(userId)) ? DAILY_PRO : DAILY_FREE });
+      pro = await proForAi(userId);
+      const { data, error } = await adminClient().rpc('ai_take', { p_user: userId, p_limit: pro ? DAILY_PRO : DAILY_FREE });
       if (error) throw new Error(error.message);
-      if (typeof data !== 'number' || data < 0) return json({ error: 'daily_limit' }, 429);
+      counted = typeof data === 'number' && data >= 0;
+      if (pro) {
+        if (!counted) return json({ error: 'daily_limit' }, 429);
+        paid = true;
+      } else {
+        // Before the paywall the free plan simply stops at its daily number, as it always did.
+        if (!counted && !PAYWALL_ON) return json({ error: 'daily_limit' }, 429);
+        paid = !counted;
+      }
+      if (paid && PAYWALL_ON && (await available(userId, pro)) <= 0) {
+        if (counted) await adminClient().rpc('ai_refund', { p_user: userId });
+        return pro ? json({ error: 'monthly_limit', offer: 'pack' }, 429) : json({ error: 'daily_limit', offer: 'pro' }, 429);
+      }
     } catch (e) {
       console.error('[quota]', e);
       return json({ error: 'server_misconfigured' }, 500);
@@ -88,9 +118,12 @@ Deno.serve(async (req) => {
     maybeCleanupUsage();
   }
   const refund = async () => {
-    if (!userId) return;
+    if (!userId || !counted) return;
     const { error } = await adminClient().rpc('ai_refund', { p_user: userId });
     if (error) console.error('[quota] refund', error.message);
+  };
+  const charge = async (micros: number) => {
+    if (userId && paid) await spend(userId, pro, micros);
   };
 
   // 1. Speech → text
@@ -100,6 +133,7 @@ Deno.serve(async (req) => {
     if (audio.size > MAX_AUDIO_BYTES) return json({ error: 'audio_too_large' }, 413);
     try {
       transcript = await transcribe(audio, context.lists);
+      await charge(transcriptionCostMicros(audio.size));
     } catch (e) {
       console.error('transcribe', e);
       await refund();
@@ -111,7 +145,8 @@ Deno.serve(async (req) => {
 
   // 2. Text → tasks
   try {
-    const tasks = await extractTasks(transcript, context);
+    const { tasks, micros } = await extractTasks(transcript, context, model);
+    await charge(micros);
     return json({ transcript, tasks });
   } catch (e) {
     await refund();
@@ -160,10 +195,10 @@ async function transcribe(audio: File, lists: Context['lists']): Promise<string>
 
 class RefusalError extends Error {}
 
-async function extractTasks(transcript: string, ctx: Context): Promise<unknown[]> {
+async function extractTasks(transcript: string, ctx: Context, model: string): Promise<{ tasks: unknown[]; micros: number }> {
   const lists = listsBlock(ctx.lists);
   const response = await anthropic.beta.messages.create({
-    model: MODEL,
+    model,
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
@@ -184,7 +219,9 @@ async function extractTasks(transcript: string, ctx: Context): Promise<unknown[]
   const text = response.content.find((b) => b.type === 'text');
   if (!text || text.type !== 'text') throw new Error('no text block');
   const parsed = JSON.parse(text.text) as { tasks?: unknown[] };
-  return Array.isArray(parsed.tasks) ? parsed.tasks : [];
+  const micros = modelCostMicros(response.model, response.usage);
+  console.log(JSON.stringify({ ev: 'parse_usage', model: response.model, in: response.usage.input_tokens, out: response.usage.output_tokens, micros }));
+  return { tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [], micros };
 }
 
 function json(body: unknown, status = 200): Response {

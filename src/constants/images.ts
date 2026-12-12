@@ -53,6 +53,18 @@ export const Slides = {
 /** Daily sitting on the left and looking up-right: the task input goes where he looks. */
 export const AddScene = require('@/assets/images/scenes/add.webp') as ImageSource;
 export const ADD_SCENE_RATIO = 553 / 600;
+/** Heroes of the morning plan (Daily under a rising sun) and the evening review (moon and setting sun). */
+export const RitualScene = {
+  morning: require('@/assets/images/scenes/morning.webp') as ImageSource,
+  evening: require('@/assets/images/scenes/evening.webp') as ImageSource,
+};
+/** Plan cards: Pro for a year (calendar), Pro for a month (crown), the free plan (gift). */
+export const PlanArt = {
+  annual: require('@/assets/images/plans/yearly.webp') as ImageSource,
+  monthly: require('@/assets/images/plans/pro.webp') as ImageSource,
+  free: require('@/assets/images/plans/free.webp') as ImageSource,
+};
+export const RITUAL_SCENE_RATIO = { morning: 640 / 651, evening: 640 / 562 } as const;
 /** Daily the dog's own colours (sampled from the mascot): spots, deeper spots, collar, fur, backdrop. */
 export const DAILY = {
   pink: '#F7487A',

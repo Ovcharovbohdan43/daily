@@ -26,8 +26,9 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const t = useT();
   const lang = useLang();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const art = Math.round(Math.min(200, height * 0.22));
+  const { width } = useWindowDimensions();
+  /** Height of one page, measured: each slide gets it explicitly, so the picture has room to shrink into. */
+  const [pageH, setPageH] = useState(0);
   const scroller = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);
   const [granted, setGranted] = useState(false);
@@ -90,11 +91,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         ) : null}
       </View>
 
-      <ScrollView ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onScroll} style={styles.flex}>
+      <ScrollView ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onScroll}
+        onLayout={(e) => setPageH(e.nativeEvent.layout.height)}
+        style={styles.flex}>
         {slides.map((s, i) => (
-          <View key={i} style={[styles.slide, { width }]}>
-            {/* Smaller than in the assistant intro: a demo sits under the text here. */}
-            <Image source={Slides.onboarding[i]} style={{ width: art, height: art }} contentFit="contain" transition={0} />
+          <View key={i} style={[styles.slide, { width, height: pageH || undefined }]}>
+            {/* The picture takes whatever height the text and demo leave, so it shrinks on small
+                screens instead of being pushed above the page and clipped. */}
+            <View style={styles.art}>
+              <Image source={Slides.onboarding[i]} style={styles.artImage} contentFit="contain" transition={0} />
+            </View>
             <AppText variant="largeTitle" style={styles.center}>
               {i === last && granted ? t.onboarding.granted : s.title}
             </AppText>
@@ -206,7 +212,9 @@ const styles = StyleSheet.create({
   langs: { flexDirection: 'row', borderRadius: Radius.sm, padding: 2 },
   lang: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.sm - 2 },
   bold: { fontWeight: '600' },
-  slide: { paddingHorizontal: Spacing.xl, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
+  slide: { paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
+  art: { flexGrow: 0, flexShrink: 1, flexBasis: 220, minHeight: 96, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  artImage: { width: '100%', height: '100%', maxWidth: 240 },
   center: { textAlign: 'center' },
   body: { maxWidth: 340 },
   card: { alignSelf: 'stretch', borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.sm, marginTop: Spacing.lg },

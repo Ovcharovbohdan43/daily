@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, FlatList, Keyboard, Pressable, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
+import { Alert, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -21,10 +21,13 @@ import { Chip } from '@/components/chip';
 import { DailyAvatar } from '@/components/daily-avatar';
 import { EmptyState } from '@/components/empty-state';
 import { Icon } from '@/components/icon';
+import { ProOffer } from '@/components/pro-offer';
 import { Screen } from '@/components/screen';
 import { VoiceCapture } from '@/components/voice-capture';
 import { Radius, Spacing } from '@/constants/theme';
+import { offerForLimit } from '@/features/account/upsell';
 import { useAccount } from '@/features/account/session';
+import { creditsLeft, useAiStatus } from '@/features/account/wallet';
 import { AiError, transcribeAudio } from '@/features/ai/client';
 import {
   chatConfigured,
@@ -99,6 +102,8 @@ function AssistantScreen() {
   const theme = useTheme();
   const t = useT();
   const account = useAccount();
+  const ai = useAiStatus();
+  const credits = creditsLeft(ai);
   const chat = useChat();
   const items = useMemo(() => toItems(chat), [chat]);
   const list = useRef<FlatList<Item>>(null);
@@ -143,6 +148,7 @@ function AssistantScreen() {
     } catch (e) {
       if (run !== voiceRun.current) return;
       const code = e instanceof AiError ? e.code : 'failed';
+      if (offerForLimit(code)) return;
       Alert.alert(code === 'offline' ? t.chat.offline : code === 'daily_limit' ? t.ai.dailyLimit : t.chat.voiceFailed);
     } finally {
       if (run === voiceRun.current) setTranscribing(false);
@@ -195,6 +201,20 @@ function AssistantScreen() {
     );
   }
 
+  // The assistant is Pro (or bought credits). The server decides; this only saves a refused request.
+  // Pro comes from the profile (it runs out on time even offline), credits from the server.
+  if (account.status === 'signedIn' && !account.pro && !(ai && ai.bought > 0)) {
+    return (
+      <Screen title={t.chat.title} action={help}>
+        <ScrollView contentContainerStyle={styles.offer}>
+          <AppText variant="title">{t.chat.lockedTitle}</AppText>
+          <AppText color="textSecondary">{t.chat.lockedLead}</AppText>
+          <ProOffer />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
   return (
     <Screen title={t.chat.title} action={action}>
       <Animated.View style={[styles.flex, liftStyle]} onLayout={measure} ref={box}>
@@ -216,7 +236,13 @@ function AssistantScreen() {
           ListEmptyComponent={<Intro onPick={send} />}
           renderItem={({ item }) => <Row item={item} />}
         />
-        {chat.remaining != null && chat.remaining <= 10 ? (
+        {credits != null && credits <= 50 ? (
+          <Pressable onPress={() => router.push('/paywall')} hitSlop={6}>
+            <AppText variant="caption" color={credits <= 10 ? 'danger' : 'textSecondary'} style={styles.remaining}>
+              {t.chat.creditsLeft(credits)}
+            </AppText>
+          </Pressable>
+        ) : chat.remaining != null && chat.remaining <= 10 ? (
           <AppText variant="caption" color={chat.remaining <= 3 ? 'danger' : 'textSecondary'} style={styles.remaining}>
             {t.chat.remaining(chat.remaining)}
           </AppText>
@@ -409,6 +435,8 @@ function Row({ item }: { item: Item }) {
     too_long: t.chat.tooLong,
     rate_limited: t.chat.rateLimited,
     daily_limit: t.chat.dailyLimit,
+    pro_required: t.chat.proRequired,
+    monthly_limit: t.chat.monthlyLimit,
     message_too_long: t.chat.messageTooLong,
     bad_request: t.chat.badRequest,
     signin_required: t.chat.signInHint,
@@ -427,6 +455,12 @@ function Row({ item }: { item: Item }) {
       <View style={styles.suggestions}>
         {item.code === 'too_long' || item.code === 'bad_request' ? (
           <Chip icon="square.and.pencil" label={t.chat.newChat} onPress={newChat} />
+        ) : item.code === 'pro_required' || item.code === 'monthly_limit' ? (
+          <Chip
+            icon={item.code === 'pro_required' ? 'star.fill' : 'sparkles'}
+            label={item.code === 'pro_required' ? t.account.getPro : t.account.buyCredits}
+            onPress={() => router.push('/paywall')}
+          />
         ) : item.code === 'signin_required' ? (
           <Chip icon="person.fill" label={t.chat.signIn} onPress={() => router.push('/account')} />
         ) : item.code !== 'refused' && item.code !== 'daily_limit' && item.code !== 'message_too_long' ? (
@@ -474,6 +508,7 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: Spacing.sm },
   notice: { textAlign: 'center', paddingVertical: Spacing.sm },
   remaining: { textAlign: 'center', paddingVertical: Spacing.xs },
+  offer: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: 120, gap: Spacing.md },
   list: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg, gap: Spacing.sm, flexGrow: 1 },
   intro: { gap: Spacing.lg },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, justifyContent: 'center' },

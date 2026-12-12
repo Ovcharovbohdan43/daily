@@ -2,7 +2,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { useSyncExternalStore } from 'react';
 
 import { getMeta, setMeta } from '@/db/client';
-import { accessToken } from '@/features/account/session';
+import { noteCreditsLeft } from '@/features/account/wallet';
+import { accessToken, getAccount, onAccountChange } from '@/features/account/session';
 import { listLists } from '@/features/lists/repository';
 import { countMemories, purgeDeletedMemories } from '@/features/memory/repository';
 import { listAllOpen } from '@/features/tasks/repository';
@@ -42,6 +43,8 @@ export type ChatErrorCode =
   | 'too_long'
   | 'rate_limited'
   | 'daily_limit'
+  | 'pro_required'
+  | 'monthly_limit'
   | 'message_too_long'
   | 'bad_request'
   | 'signin_required'
@@ -147,6 +150,26 @@ export function newChat() {
   purgeDeletedMemories().catch((e) => console.warn('[chat] purge', e));
   set({ messages: [], actions: {}, status: 'idle', streaming: '', error: null, notice: null });
 }
+
+/**
+ * The conversation belongs to the account that had it (it went to the server under that account):
+ * signing out or switching accounts stops any reply and starts over, also in storage. Tasks, lists
+ * and memories stay: they are this phone's data, not the account's.
+ */
+const initial = getAccount();
+let chatUser: string | null | undefined = initial.status === 'loading' ? undefined : initial.status === 'signedIn' ? initial.userId : null;
+onAccountChange(() => {
+  const a = getAccount();
+  if (a.status === 'loading') return;
+  const user = a.status === 'signedIn' ? a.userId : null;
+  if (chatUser !== undefined && user !== chatUser) {
+    stopRequested = true;
+    newChat();
+    set({ remaining: null });
+    setMeta(STORE_KEY, '').catch((e) => console.warn('[chat] clear', e));
+  }
+  chatUser = user;
+});
 
 /** Stops the reply being written. Tools already running finish, so the history stays valid. */
 export function stopChat() {
@@ -277,6 +300,12 @@ function noteRemaining(n: number) {
   if (n !== state.remaining) set({ remaining: n });
 }
 
+/** The server reports what is left after each turn: today's turns and the AI credits. */
+function noteLimits(p: { remaining?: number | null; credits?: number | null }) {
+  if (typeof p.remaining === 'number') noteRemaining(p.remaining);
+  if (typeof p.credits === 'number') noteCreditsLeft(p.credits);
+}
+
 class ChatError extends Error {
   constructor(
     public code: ChatErrorCode,
@@ -288,6 +317,8 @@ class ChatError extends Error {
 
 function errorFor(status: number, code?: string, detail?: string): ChatError {
   if (code === 'daily_limit') return new ChatError('daily_limit');
+  if (code === 'pro_required') return new ChatError('pro_required');
+  if (code === 'monthly_limit') return new ChatError('monthly_limit');
   if (code === 'message_too_long') return new ChatError('message_too_long');
   // The server or the model refused this conversation as sent: retrying it fails the same way.
   if (code === 'bad_request') return new ChatError('bad_request', `HTTP ${status} bad_request`);
@@ -315,8 +346,8 @@ function parseEvents(chunk: string, onText: (t: string) => void, done: (turn: Tu
       else if (line.startsWith('data:')) data += line.slice(5).trim();
     }
     if (!data) continue;
-    const payload = JSON.parse(data) as { t?: string; content?: Block[]; stop_reason?: string | null; error?: string; remaining?: number | null };
-    if (typeof payload.remaining === 'number') noteRemaining(payload.remaining);
+    const payload = JSON.parse(data) as { t?: string; content?: Block[]; stop_reason?: string | null; error?: string; remaining?: number | null; credits?: number | null };
+    noteLimits(payload);
     if (event === 'text' && payload.t) onText(payload.t);
     else if (event === 'done' && Array.isArray(payload.content)) done({ content: payload.content, stop_reason: payload.stop_reason ?? null });
     else if (event === 'error') throw errorFor(payload.error === 'rate_limited' ? 429 : 502, payload.error);
@@ -352,13 +383,13 @@ async function callServer(messages: Message[], onText: (t: string) => void): Pro
       throw netError(e);
     }
     if (!res.ok) {
-      let data: { error?: string; detail?: string; remaining?: number | null } = {};
+      let data: { error?: string; detail?: string; remaining?: number | null; credits?: number | null } = {};
       try {
         data = await res.json();
       } catch {
         // non-JSON error page
       }
-      if (typeof data.remaining === 'number') noteRemaining(data.remaining);
+      noteLimits(data);
       throw errorFor(res.status, data.error, data.detail);
     }
 
@@ -393,8 +424,8 @@ async function callServer(messages: Message[], onText: (t: string) => void): Pro
         parseEvents(await res.text(), onText, take);
       }
     } else {
-      const data = (await res.json()) as { content?: Block[]; stop_reason?: string | null; remaining?: number | null };
-      if (typeof data.remaining === 'number') noteRemaining(data.remaining);
+      const data = (await res.json()) as { content?: Block[]; stop_reason?: string | null; remaining?: number | null; credits?: number | null };
+      noteLimits(data);
       if (Array.isArray(data.content)) got.turn = { content: data.content, stop_reason: data.stop_reason ?? null };
     }
     if (!got.turn) throw new ChatError('failed', 'incomplete reply');

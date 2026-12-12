@@ -20,6 +20,7 @@ Each task:
   - an hour from 1 to 6 without "утра/ночи/am" means the afternoon (15:00 for "в 3"); this is a work diary;
   - a time that has already passed today, with no date said, means tomorrow;
   - relative times ("через 20 минут", "in 2 hours") count from the current time;
+  - relative dates ("через три дня", "через месяц", "через год", "in two weeks") count from today and are a date without a time: "через год" on 2026-12-09 is 2027-12-09T09:00;
   - a weekday means the nearest upcoming one; "в следующий понедельник" means the Monday of next week;
   - no time and no date at all: null, unless the task repeats (then the first occurrence at 09:00).
 - time_said: true only if the speaker named a time of day themselves (an hour, "утром"/"вечером", or a relative time in minutes or hours). False when you used the 09:00 default for a date-only phrase like "через три дня" or "в пятницу"; the app will then ask the user for the time.

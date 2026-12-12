@@ -13,7 +13,18 @@ import { buildContext, toDrafts, type DraftTask } from './drafts';
 const URL_ = process.env.EXPO_PUBLIC_AI_URL ?? '';
 const TIMEOUT_MS = 60_000;
 
-export type AiErrorCode = 'not_configured' | 'offline' | 'unauthorized' | 'signin_required' | 'daily_limit' | 'failed';
+/**
+ * daily_limit: today's abuse cap (Pro) or an old server; free_limit: the free plan's daily parses are
+ * used up (offer Pro); monthly_limit: Pro's credits for the month are used up (offer a pack).
+ */
+export type AiErrorCode = 'not_configured' | 'offline' | 'unauthorized' | 'signin_required' | 'daily_limit' | 'free_limit' | 'monthly_limit' | 'failed';
+
+/** The server's limit answers as error codes; null when it was not a limit. */
+function limitCode(data: { error?: string; offer?: string }): AiErrorCode | null {
+  if (data.error === 'monthly_limit') return 'monthly_limit';
+  if (data.error === 'daily_limit') return data.offer === 'pro' ? 'free_limit' : 'daily_limit';
+  return null;
+}
 
 export class AiError extends Error {
   constructor(
@@ -70,7 +81,7 @@ export async function parseWithAi(
     clearTimeout(timer);
   }
 
-  let data: { transcript?: string; tasks?: unknown; error?: string } = {};
+  let data: { transcript?: string; tasks?: unknown; error?: string; offer?: string } = {};
   try {
     data = await res.json();
   } catch {
@@ -78,7 +89,8 @@ export async function parseWithAi(
   }
   const transcript = typeof data.transcript === 'string' ? data.transcript : (input.text ?? '');
   if (res.status === 401) throw new AiError('signin_required');
-  if (data.error === 'daily_limit') throw new AiError('daily_limit', transcript);
+  const limit = limitCode(data);
+  if (limit) throw new AiError(limit, transcript);
   if (!res.ok) throw new AiError('failed', transcript, `HTTP ${res.status} ${data.error ?? ''}`.trim());
   const drafts = toDrafts(data.tasks, lists.map((l) => l.id));
   const fallback = defaultList && defaultList !== 'inbox' && lists.some((l) => l.id === defaultList) ? defaultList : null;
@@ -114,14 +126,15 @@ export async function transcribeAudio(audioUri: string): Promise<string> {
   } finally {
     clearTimeout(timer);
   }
-  let data: { transcript?: string; error?: string } = {};
+  let data: { transcript?: string; error?: string; offer?: string } = {};
   try {
     data = await res.json();
   } catch {
     // non-JSON error page
   }
   if (res.status === 401) throw new AiError('signin_required');
-  if (data.error === 'daily_limit') throw new AiError('daily_limit');
+  const limit = limitCode(data);
+  if (limit) throw new AiError(limit);
   if (!res.ok) throw new AiError('failed', '', `HTTP ${res.status} ${data.error ?? ''}`.trim());
   return typeof data.transcript === 'string' ? data.transcript.trim() : '';
 }

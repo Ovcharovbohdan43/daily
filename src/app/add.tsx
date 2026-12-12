@@ -15,6 +15,7 @@ import { OptionRow, OptionSeparator } from '@/components/option-row';
 import { VoiceCapture, type VoiceCaptureHandle } from '@/components/voice-capture';
 import { ADD_SCENE_RATIO, AddScene } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
+import { offerForLimit } from '@/features/account/upsell';
 import { getAccount } from '@/features/account/session';
 import { useLists } from '@/features/lists/hooks';
 import { AiError, parseWithAi } from '@/features/ai/client';
@@ -109,6 +110,7 @@ export default function AddScreen() {
       const t = tr().ai;
       if (err.code === 'not_configured') Alert.alert(t.notConfigured, t.notConfiguredHint);
       else if (err.code === 'signin_required') askSignIn();
+      else if (offerForLimit(err.code)) return;
       else if (err.code === 'daily_limit') Alert.alert(t.dailyLimit, t.dailyLimitHint);
       else if (err.code === 'unauthorized') Alert.alert(t.failed, t.unauthorized);
       else if (err.code === 'offline') Alert.alert(t.offline, input.text ? t.offlineHint : undefined);

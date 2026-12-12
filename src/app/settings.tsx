@@ -321,6 +321,16 @@ export default function SettingsScreen() {
           {t.rituals.settings.hint}
         </AppText>
 
+        {/* DEBUG: открыть экраны ритуалов вручную. Удалить вместе с остальными отладочными инструментами. */}
+        <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
+          Отладка
+        </AppText>
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <Row icon="sun.horizon.fill" label="Открыть утреннюю сводку" onPress={() => router.push('/morning')} />
+          <Row icon="moon.stars.fill" label="Открыть вечерний отчёт" onPress={() => router.push('/evening')} />
+          <Row icon="creditcard.fill" label="Открыть экран оплаты" onPress={() => router.push('/paywall')} />
+        </View>
+
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
           {t.settings.digest}
         </AppText>

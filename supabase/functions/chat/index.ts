@@ -1,6 +1,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
-import { adminClient, isEvalRequest, isPro, json, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
+import { adminClient, isEvalRequest, json, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
+import { available, CREDIT_MICROS, modelCostMicros, PAYWALL_ON, proForAi, spend } from '../_shared/wallet.ts';
 import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
 
 /**
@@ -9,13 +10,17 @@ import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
  * POST application/json  { messages: MessageParam[] }   (Authorization: Bearer <user access token>)
  *   Accept: text/event-stream → server-sent events:
  *       event: text   data: {"t": "<text delta>"}          (as the reply is written)
- *       event: done   data: {"content": [...], "stop_reason": "...", "remaining": <turns left today>}
+ *       event: done   data: {"content": [...], "stop_reason": "...", "remaining": <turns left today>, "credits": <AI credits left>}
  *       event: error  data: {"error": "<code>"}
  *   otherwise → JSON { content, stop_reason, remaining }
  *
  * When the turn ends in tool calls, the app runs them against its local database, appends the
  * assistant content UNCHANGED (thinking blocks included) plus one user message with all tool results,
  * and calls again. The system prompt and tools are fixed here, so a client cannot change them.
+ *
+ * Who may use it: Pro, or anyone with bought AI credits (_shared/wallet.ts). Every turn is charged
+ * what it cost us; with nothing left the request is refused: 402 pro_required on the free plan,
+ * 429 monthly_limit on Pro (the app then offers packs).
  *
  * Abuse guard (the chat is for the planner, not a free general-purpose AI):
  *   - every model turn counts against a daily per-user budget (table chat_usage, migrations
@@ -35,12 +40,15 @@ import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
  * included), for cost tracking in the function logs.
  *
  * Eval: `x-planner-token: <PLANNER_TOKEN>` instead of a user token (scripts/ai-eval/chat.ts);
- * that secret is never in the app, and eval turns do not touch any user's budget.
+ * that secret is never in the app, and eval turns do not touch any user's budget. An eval request
+ * may pick the model with `x-eval-model` (one of EVAL_MODELS), to compare models before switching.
  *
  * Secrets: ANTHROPIC_API_KEY; optional CHAT_MODEL, CHAT_EFFORT, CHAT_DAILY_TURNS_FREE,
- * CHAT_DAILY_TURNS_PRO, CHAT_DAILY_UNITS_FREE, CHAT_DAILY_UNITS_PRO, CHAT_CACHE_TTL, PLANNER_TOKEN.
+ * CHAT_DAILY_TURNS_PRO, CHAT_DAILY_UNITS_FREE, CHAT_DAILY_UNITS_PRO, CHAT_CACHE_TTL, PLANNER_TOKEN;
+ * the wallet's AI_PRO_MONTHLY_MICROS and REVENUECAT_* (see _shared/wallet.ts).
  */
 const MODEL = Deno.env.get('CHAT_MODEL') ?? 'claude-opus-5-5';
+const EVAL_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
 const EFFORT = (Deno.env.get('CHAT_EFFORT') ?? 'low') as 'low' | 'medium' | 'high';
 /** A long chat with tool rounds stays well under this; the app starts a new chat after a pause. */
 const MAX_BODY = 300_000;
@@ -90,10 +98,11 @@ async function caller(req: Request): Promise<{ userId: string; pro: boolean } | 
   if (!token) return null;
   const now = Date.now();
   const hit = verified.get(token);
-  if (hit && hit.until > now) return hit;
+  // Free is checked again every time: a purchase must work at once, without a new token.
+  if (hit && hit.until > now) return hit.pro ? hit : { userId: hit.userId, pro: await proForAi(hit.userId) };
   const user = await userFromRequest(req);
   if (!user) return null;
-  const entry = { until: Math.min(tokenExpiry(token) || now + VERIFY_TTL, now + VERIFY_TTL), userId: user.id, pro: await isPro(user.id) };
+  const entry = { until: Math.min(tokenExpiry(token) || now + VERIFY_TTL, now + VERIFY_TTL), userId: user.id, pro: await proForAi(user.id) };
   if (verified.size > 1000) verified.clear();
   verified.set(token, entry);
   return entry;
@@ -145,6 +154,7 @@ function logUsage(userId: string | null, m: Anthropic.Beta.BetaMessage) {
       cache_write: u.cache_creation_input_tokens ?? 0,
       out: u.output_tokens,
       units: costUnits(m),
+      micros: modelCostMicros(m.model, m.usage),
     }),
   );
 }
@@ -198,9 +208,9 @@ function invalid(messages: unknown[]): string | null {
   return null;
 }
 
-function params(messages: Anthropic.Beta.BetaMessageParam[]) {
+function params(messages: Anthropic.Beta.BetaMessageParam[], model: string) {
   return {
-    model: MODEL,
+    model,
     max_tokens: 8000, // thinking plus a short phone reply; long texts are out of scope
     betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
     fallbacks: 'default' as const,
@@ -265,9 +275,22 @@ Deno.serve(async (req) => {
     return json({ error: 'bad_request' }, 400);
   }
 
+  const evalModel = req.headers.get('x-eval-model') ?? '';
+  const model = isEval && EVAL_MODELS.has(evalModel) ? evalModel : MODEL;
+
   /** Turns left today after this one; null for eval requests. */
   let remaining: number | null = null;
+  /** AI credits left after this turn (see _shared/wallet.ts); null for eval requests or when unknown. */
+  let credits: number | null = null;
   if (who) {
+    try {
+      const left = await available(who.userId, who.pro);
+      if (left <= 0 && PAYWALL_ON) return who.pro ? json({ error: 'monthly_limit', credits: 0 }, 429) : json({ error: 'pro_required', credits: 0 }, 402);
+      credits = Math.floor(left / CREDIT_MICROS);
+    } catch (e) {
+      console.error('[wallet]', e);
+      return json({ error: 'server_misconfigured' }, 500);
+    }
     try {
       remaining = await takeTurn(who.userId, who.pro);
       if (remaining < 0) return json({ error: 'daily_limit', remaining: 0 }, 429);
@@ -278,6 +301,11 @@ Deno.serve(async (req) => {
     }
   }
   const userId = who?.userId ?? null;
+  const charge = async (m: Anthropic.Beta.BetaMessage) => {
+    if (!who) return;
+    const left = await spend(who.userId, who.pro, modelCostMicros(m.model, m.usage));
+    if (left != null) credits = Math.floor(left / CREDIT_MICROS);
+  };
   const failed = async (e: unknown) => {
     if (userId) await refundTurn(userId);
     if (remaining != null) remaining++;
@@ -286,10 +314,10 @@ Deno.serve(async (req) => {
 
   if (!(req.headers.get('accept') ?? '').includes('text/event-stream')) {
     try {
-      const response = await anthropic.beta.messages.create(params(messages));
+      const response = await anthropic.beta.messages.create(params(messages, model));
       logUsage(userId, response);
-      if (userId) await addUnits(userId, response);
-      return json({ content: response.content, stop_reason: response.stop_reason, remaining });
+      if (userId) await Promise.all([addUnits(userId, response), charge(response)]);
+      return json({ content: response.content, stop_reason: response.stop_reason, remaining, credits });
     } catch (e) {
       const { code, status } = await failed(e);
       return json({ error: code, remaining }, status);
@@ -301,12 +329,12 @@ Deno.serve(async (req) => {
     async start(controller) {
       const send = (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       try {
-        const stream = anthropic.beta.messages.stream(params(messages));
+        const stream = anthropic.beta.messages.stream(params(messages, model));
         stream.on('text', (t) => send('text', { t }));
         const final = await stream.finalMessage();
         logUsage(userId, final);
-        if (userId) await addUnits(userId, final);
-        send('done', { content: final.content, stop_reason: final.stop_reason, remaining });
+        if (userId) await Promise.all([addUnits(userId, final), charge(final)]);
+        send('done', { content: final.content, stop_reason: final.stop_reason, remaining, credits });
       } catch (e) {
         send('error', { error: (await failed(e)).code, remaining });
       } finally {
