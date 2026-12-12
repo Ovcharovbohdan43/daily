@@ -12,7 +12,7 @@ const config = readFileSync(join(__dirname, '..', 'supabase', 'config.toml'), 'u
 for (const tpl of TEMPLATES) {
   test(`${tpl.file}: the committed template is up to date (npm run emails:build)`, () => {
     const file = readFileSync(join(__dirname, '..', 'supabase', 'templates', `${tpl.file}.html`), 'utf8');
-    assert.equal(file, buildTemplate(tpl));
+    assert.equal(file.replace(/\r\n/g, '\n'), buildTemplate(tpl)); // CRLF after a Windows checkout is fine
   });
 
   test(`${tpl.file}: Russian for locale ru, English otherwise, code where expected`, () => {

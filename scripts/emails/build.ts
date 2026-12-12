@@ -23,7 +23,8 @@ for (const tpl of TEMPLATES) {
   try {
     current = readFileSync(path, 'utf8');
   } catch {}
-  if (current === html) {
+  // Line endings may be CRLF after a Windows checkout (core.autocrlf): compare without them.
+  if (current.replace(/\r\n/g, '\n') === html) {
     console.log(`  ok        ${tpl.file}.html`);
     continue;
   }
