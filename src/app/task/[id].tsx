@@ -29,6 +29,7 @@ import { TaskPhotos } from "@/components/task-photos";
 import { Radius, Spacing } from "@/constants/theme";
 import { useLists } from "@/features/lists/hooks";
 import { TIME_PRESETS } from "@/features/quick-add/presets";
+import { confirmFreeTime } from "@/features/tasks/ask";
 import { useLiveQuery } from "@/features/tasks/hooks";
 import {
   completeWithUndo,
@@ -298,7 +299,10 @@ export default function TaskScreen() {
                 <Chip
                   key={p.key}
                   label={p.label}
-                  onPress={() => setTime(p.resolve(Date.now()))}
+                  onPress={async () => {
+                    const at = p.resolve(Date.now());
+                    if (await confirmFreeTime(at, task.id)) setTime(at);
+                  }}
                 />
               ))}
             </ScrollView>
@@ -471,8 +475,10 @@ export default function TaskScreen() {
         visible={pickerFrom != null}
         initial={pickerFrom ?? 0}
         onCancel={() => setPickerFrom(null)}
-        onConfirm={(ts) => {
+        onConfirm={async (ts) => {
           setPickerFrom(null);
+          // Another task at the same time (or within half an hour): ask before moving this one there.
+          if (ts !== task.remindAt && !(await confirmFreeTime(ts, task.id))) return;
           setTime(ts);
         }}
       />

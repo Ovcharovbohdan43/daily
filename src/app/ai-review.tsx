@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
@@ -15,11 +15,12 @@ import { takePendingDrafts } from '@/features/ai/store';
 import { pickAttachments } from '@/features/attachments/storage';
 import { isImageMime } from '@/features/attachments/types';
 import { useLists } from '@/features/lists/hooks';
-import { askPreRemind, askTime, askTimeOfDay, CANCELLED } from '@/features/tasks/ask';
-import { preRemindLabel, repeatLabel } from '@/features/tasks/types';
+import { askPreRemind, askTime, askTimeOfDay, CANCELLED, confirmFreeTime } from '@/features/tasks/ask';
+import { preRemindLabel, repeatLabel, type Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
 import { addDays, atTime, formatDayHeader, formatWhen } from '@/lib/dates';
+import { showActionSheet } from '@/lib/action-sheet';
 
 /** iOS drops a sheet opened while the previous one is still animating away. */
 const SHEET_GAP_MS = 350;
@@ -95,6 +96,21 @@ export default function AiReviewScreen() {
         d.remindAt = at;
         d.timeOfDayKnown = true;
       }
+      // Another task (saved, or earlier in this batch) at the same time or within half an hour:
+      // ask; «Выбрать другое время» opens the picker and checks the new time again.
+      while (d.remindAt != null && d.clashOkAt !== d.remindAt) {
+        const earlier = next.slice(0, next.indexOf(d)).filter((x) => x.include && x.title.trim() && x.remindAt != null);
+        const ok = await confirmFreeTime(d.remindAt, undefined, { extra: earlier.map(asTask), title: d.title, before: pause });
+        if (ok) {
+          d.clashOkAt = d.remindAt;
+          break;
+        }
+        const at = await pickCustom(d.remindAt);
+        if (at == null) return stop();
+        if (at !== d.remindAt) d.preAsked = false;
+        d.remindAt = at;
+        d.timeOfDayKnown = true;
+      }
       if (d.remindAt != null && d.preRemindMin == null && !d.preAsked) {
         await pause();
         const pre = await askPreRemind(d.remindAt, d.title);
@@ -123,7 +139,7 @@ export default function AiReviewScreen() {
 
   const pickList = (d: DraftTask) => {
     const options = [...lists.map((l) => l.name), tr().common.cancel];
-    ActionSheetIOS.showActionSheetWithOptions({ title: tr().ai.list, options, cancelButtonIndex: options.length - 1 }, (i) => {
+    showActionSheet({ title: tr().ai.list, options, cancelButtonIndex: options.length - 1 }, (i) => {
       if (i < lists.length) patch(d.key, { list: lists[i].id });
     });
   };
@@ -131,7 +147,7 @@ export default function AiReviewScreen() {
   const pickTime = (d: DraftTask) => {
     if (d.remindAt == null) return setTimeFor(d.key);
     const options = [tr().ai.changeTime, tr().ai.removeTime, tr().common.cancel];
-    ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: 2, destructiveButtonIndex: 1 }, (i) => {
+    showActionSheet({ options, cancelButtonIndex: 2, destructiveButtonIndex: 1 }, (i) => {
       if (i === 0) setTimeFor(d.key);
       if (i === 1) patch(d.key, { remindAt: null, repeatRule: 'none', preRemindMin: null, timeAsked: true });
     });
@@ -288,3 +304,8 @@ const styles = StyleSheet.create({
   unattach: { position: 'absolute', top: -6, right: -6 },
   flex: { flex: 1 },
 });
+
+/** A draft seen as a task, for the time-clash check against the rest of the batch. */
+function asTask(d: DraftTask): Task {
+  return { id: d.key, title: d.title, remindAt: d.remindAt, repeatRule: d.repeatRule, doneAt: null } as Task;
+}

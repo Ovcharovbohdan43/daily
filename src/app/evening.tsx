@@ -12,6 +12,7 @@ import { Icon } from '@/components/icon';
 import { RITUAL_SCENE_RATIO, RitualScene } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { doneToday } from '@/features/stats/repository';
+import { confirmFreeTime, confirmMove } from '@/features/tasks/ask';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
 import {
   completeTask,
@@ -116,7 +117,7 @@ export default function EveningScreen() {
                     icon="sunrise.fill"
                     label={t.rituals.evening.tomorrow}
                     primary
-                    onPress={() => act([task], tr().rituals.evening.moved(tomorrowLabel(task)), () => moveTasks([task], 'tomorrow'))}
+                    onPress={async () => (await confirmMove([task], 'tomorrow')) && act([task], tr().rituals.evening.moved(tomorrowLabel(task)), () => moveTasks([task], 'tomorrow'))}
                   />
                   <Action icon="calendar" label={t.rituals.evening.pickDay} onPress={() => setPicking(task)} />
                   <Action
@@ -172,7 +173,8 @@ export default function EveningScreen() {
             </Pressable>
             <Pressable
               disabled={list.length === 0}
-              onPress={() => {
+              onPress={async () => {
+                if (!(await confirmMove(list, 'tomorrow'))) return;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 act(list, tr().rituals.evening.allMoved(list.length), () => moveTasks(list, 'tomorrow'));
               }}
@@ -190,10 +192,11 @@ export default function EveningScreen() {
         visible={picking != null}
         initial={picking?.remindAt ? atTime(addDays(now, 1), new Date(picking.remindAt).getHours(), new Date(picking.remindAt).getMinutes()).getTime() : atTime(addDays(now, 1), 9).getTime()}
         onCancel={() => setPicking(null)}
-        onConfirm={(ts) => {
+        onConfirm={async (ts) => {
           const task = picking;
           setPicking(null);
-          if (task) act([task], tr().rituals.evening.moved(formatWhen(ts)), () => rescheduleTask(task, ts));
+          if (!task || !(await confirmFreeTime(ts, task.id))) return;
+          act([task], tr().rituals.evening.moved(formatWhen(ts)), () => rescheduleTask(task, ts));
         }}
       />
     </View>

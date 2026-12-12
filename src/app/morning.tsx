@@ -13,6 +13,7 @@ import { KeyboardBar } from '@/components/keyboard-bar';
 import { RITUAL_SCENE_RATIO, RitualScene } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { parseQuickInput } from '@/features/quick-add/parse';
+import { confirmFreeTime, confirmMove } from '@/features/tasks/ask';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
 import { completeTask, createTask, deleteTask, listToday, moveTasks, rescheduleTask, updateTask } from '@/features/tasks/repository';
 import type { Task } from '@/features/tasks/types';
@@ -60,6 +61,7 @@ export default function MorningScreen() {
   };
 
   const setTime = async (task: Task, at: number) => {
+    if (!(await confirmFreeTime(at, task.id))) return;
     Haptics.selectionAsync();
     if (task.remindAt != null && task.remindAt < startToday) await rescheduleTask(task, at);
     else await updateTask(task.id, { remindAt: at });
@@ -103,7 +105,8 @@ export default function MorningScreen() {
             danger
             action={{
               label: t.rituals.morning.allToday,
-              onPress: () => {
+              onPress: async () => {
+                if (!(await confirmMove(overdue, 'today'))) return;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 moveTasks(overdue, 'today');
               },

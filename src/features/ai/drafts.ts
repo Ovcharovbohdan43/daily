@@ -48,6 +48,8 @@ export interface DraftTask {
   /** Clarifying questions already answered on the review screen (not asked twice). */
   timeAsked?: boolean;
   preAsked?: boolean;
+  /** The user already agreed to keep this time despite another task nearby (asked again if the time changes). */
+  clashOkAt?: number;
 }
 
 const PRE_REMIND = new Set([15, 60, 1440, 4320, 10080, 43200]);

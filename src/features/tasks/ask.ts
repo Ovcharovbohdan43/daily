@@ -1,10 +1,14 @@
-import { ActionSheetIOS } from 'react-native';
+import { Alert } from 'react-native';
 
 import { TIME_PRESETS } from '@/features/quick-add/presets';
 import { tr } from '@/i18n';
-import { atTime, formatDayHeader, formatWhen, MINUTE } from '@/lib/dates';
+import { atTime, formatDayHeader, formatTime, formatWhen, isSameDay, MINUTE } from '@/lib/dates';
+import { showActionSheet } from '@/lib/action-sheet';
 
-import { preRemindOptions } from './types';
+import { findConflicts, findMoveClashes } from './conflicts';
+import type { MoveTarget } from './move-time';
+import { listAllOpen } from './repository';
+import { preRemindOptions, type Task } from './types';
 
 /** User closed the sheet: stop the flow and stay where they were. */
 export const CANCELLED = Symbol('cancelled');
@@ -21,7 +25,7 @@ export function askPreRemind(remindAt: number, taskTitle?: string): Promise<numb
   const labels = [t.preRemind.onlyAtTime, ...options.map((o) => o.label), t.common.cancel];
   const message = t.preRemind.askMessage(formatWhen(remindAt));
   return new Promise((resolve) =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    showActionSheet(
       {
         title: t.preRemind.askTitle,
         message: taskTitle ? `${taskTitle}\n${message}` : message,
@@ -50,7 +54,7 @@ export function askTime(
   const custom = presets.length;
   const none = presets.length + 1;
   return new Promise((resolve) =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    showActionSheet(
       { title: t.ai.askTime, message: taskTitle, options: labels, cancelButtonIndex: labels.length - 1 },
       async (i) => {
         if (i < presets.length) resolve(presets[i].resolve(Date.now()));
@@ -83,7 +87,7 @@ export function askTimeOfDay(
   ].filter((s) => s.at > now + MINUTE);
   const labels = [...slots.map((s) => s.label), t.ai.pickTime, t.common.cancel];
   return new Promise((resolve) =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    showActionSheet(
       {
         title: t.ai.askTimeOfDay(formatDayHeader(day, now)),
         message: taskTitle,
@@ -97,6 +101,65 @@ export function askTimeOfDay(
           resolve(ts ?? CANCELLED);
         } else resolve(CANCELLED);
       },
+    ),
+  );
+}
+
+/**
+ * Another task is already set at (or within half an hour of) `at`: «Это время занято» with the
+ * clashing tasks and their times. Resolves true to go on («Всё равно»), false to go back and pick
+ * another time. No clash → true at once.
+ * `extra`: tasks not saved yet (other drafts of the same AI batch); `title` names the new task when
+ * several are checked in a row; `before` runs only when there is something to ask.
+ */
+export async function confirmFreeTime(
+  at: number,
+  excludeId?: string,
+  { extra = [], title, before }: { extra?: readonly Task[]; title?: string; before?: () => Promise<unknown> } = {},
+): Promise<boolean> {
+  const conflicts = findConflicts([...(await listAllOpen()), ...extra], at, { excludeId });
+  if (conflicts.length === 0) return true;
+  await before?.(); // e.g. let the previous sheet close first
+  const t = tr();
+  const shown = conflicts.slice(0, 3).map((c) => `• ${formatTime(c.at)} — ${c.task.title}`);
+  if (conflicts.length > shown.length) shown.push(t.conflict.more(conflicts.length - shown.length));
+  const sameMoment = conflicts.some((c) => c.at === at);
+  const day = isSameDay(at, Date.now()) ? '' : `${formatWhen(at).replace(/, \d\d:\d\d$/, '')}\n`;
+  return new Promise((resolve) =>
+    Alert.alert(
+      sameMoment ? t.conflict.titleSame : t.conflict.titleNear,
+      `${title ? `«${title}»\n` : ''}${day}${shown.join('\n')}\n\n${t.conflict.question}`,
+      [
+        { text: t.conflict.change, style: 'cancel', onPress: () => resolve(false) },
+        { text: t.conflict.keep, onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  );
+}
+
+/**
+ * Before a group move of overdue tasks to today / tomorrow: if some of them would land on (or within
+ * half an hour of) another task, say which ones and ask. True to go on; «без времени» never clashes.
+ */
+export async function confirmMove(tasks: readonly Task[], target: MoveTarget): Promise<boolean> {
+  if (target === 'notime') return true;
+  const clashes = findMoveClashes(tasks, target, await listAllOpen(), Date.now());
+  if (clashes.length === 0) return true;
+  const t = tr();
+  const lines = clashes
+    .slice(0, 4)
+    .map((c) => `• ${formatTime(c.at)} ${c.task.title} / ${c.with.map((w) => w.task.title).join(', ')}`);
+  if (clashes.length > lines.length) lines.push(t.conflict.more(clashes.length - lines.length));
+  return new Promise((resolve) =>
+    Alert.alert(
+      t.conflict.moveTitle,
+      `${lines.join('\n')}\n\n${t.conflict.moveQuestion}`,
+      [
+        { text: t.common.cancel, style: 'cancel', onPress: () => resolve(false) },
+        { text: t.conflict.moveAnyway, onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
     ),
   );
 }

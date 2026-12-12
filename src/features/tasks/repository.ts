@@ -2,6 +2,7 @@ import { db } from '@/db/client';
 import { emit } from '@/lib/events';
 import { newId } from '@/lib/id';
 
+import { moveTime, type MoveTarget } from './move-time';
 import { nextOccurrence } from './recurrence';
 import { matchCount, matchesQuery, taskHaystack } from './search';
 import { rowToTask, type RepeatRule, type Task, type TaskList, type TaskRow } from './types';
@@ -329,19 +330,7 @@ export async function smartCounts(now: number, endOfToday: number): Promise<{ to
   };
 }
 
-export type MoveTarget = 'today' | 'tomorrow' | 'notime';
-
-/** Where an overdue task lands: same clock time today (or the next full hour if that has passed) / tomorrow. */
-export function moveTime(remindAt: number, target: Exclude<MoveTarget, 'notime'>, now: number): number {
-  const src = new Date(remindAt);
-  const d = new Date(now);
-  if (target === 'tomorrow') return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, src.getHours(), src.getMinutes()).getTime();
-  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), src.getHours(), src.getMinutes()).getTime();
-  if (today > now) return today;
-  const nextHour = new Date(now);
-  nextHour.setMinutes(0, 0, 0);
-  return nextHour.getTime() + 3600_000;
-}
+export { moveTime, type MoveTarget } from './move-time';
 
 /**
  * Bulk move of overdue tasks in one transaction.

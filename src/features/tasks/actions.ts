@@ -1,10 +1,12 @@
 import { tr } from '@/i18n';
 import { showToast } from '@/lib/toast';
 import { formatWhen } from '@/lib/dates';
+import { showActionSheet } from '@/lib/action-sheet';
 
-import { ActionSheetIOS } from 'react-native';
+
 
 import { completeTask, deleteTask, getTask, moveTasks, reopenTask, restoreSnapshot, skipOccurrence, snapshotTask, snoozeTask, type MoveTarget } from './repository';
+import { confirmMove } from './ask';
 import type { Task } from './types';
 
 /**
@@ -55,11 +57,12 @@ export function askMoveOverdue(tasks: Task[]) {
   if (tasks.length === 0) return;
   const targets: MoveTarget[] = ['today', 'tomorrow', 'notime'];
   const options = [t.triage.today, t.triage.tomorrow, t.triage.noTime, t.common.cancel];
-  ActionSheetIOS.showActionSheetWithOptions(
+  showActionSheet(
     { title: t.triage.title(tasks.length), options, cancelButtonIndex: options.length - 1 },
     async (i) => {
       const target = targets[i];
       if (!target) return;
+      if (!(await confirmMove(tasks, target))) return;
       const before = (await Promise.all(tasks.map((x) => snapshotTask(x.id)))).filter((s) => s != null);
       await moveTasks(tasks, target);
       showToast(tr().triage.done(tasks.length), async () => {

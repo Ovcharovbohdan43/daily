@@ -23,7 +23,7 @@ import { setPendingDrafts } from '@/features/ai/store';
 import { matchListTag, parseQuickInput, type ParsedInput } from '@/features/quick-add/parse';
 import { TIME_PRESETS } from '@/features/quick-add/presets';
 import { createTask } from '@/features/tasks/repository';
-import { askPreRemind, askTime, askTimeOfDay, CANCELLED } from '@/features/tasks/ask';
+import { askPreRemind, askTime, askTimeOfDay, CANCELLED, confirmFreeTime } from '@/features/tasks/ask';
 import { preRemindLabel, repeatLabel, type RepeatRule, type TaskList } from '@/features/tasks/types';
 import { pickTemplate } from '@/features/templates/pick';
 import { applyTemplate, type Template } from '@/features/templates/repository';
@@ -158,6 +158,8 @@ export default function AddScreen() {
       if (picked === CANCELLED) return;
       if (picked == null) return void create(null); // «Без напоминания»
       await new Promise((r) => setTimeout(r, 350)); // let the first sheet close
+      // Another task at the same time (or within half an hour): ask before going on.
+      if (!(await confirmFreeTime(picked))) return;
       const pre = await askPreRemind(picked);
       if (pre === CANCELLED) return;
       return void create(pre, picked);
@@ -174,6 +176,8 @@ export default function AddScreen() {
       at = picked;
       await new Promise((r) => setTimeout(r, 350)); // let the first sheet close
     }
+    // Another task at the same time (or within half an hour): ask before going on.
+    if (!(await confirmFreeTime(at))) return;
     // «напомни за час» in the text answers the question already (if that moment is still ahead).
     if (textPre != null && at - textPre * MINUTE > Date.now()) return void create(textPre, at);
     const pre = await askPreRemind(at);

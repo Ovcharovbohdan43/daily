@@ -1,6 +1,7 @@
 import { parseLocal, toRepeat, type RawTask } from '@/features/ai/drafts';
 import { listLists } from '@/features/lists/repository';
 import { createMemory, deleteMemory, getMemory, restoreMemory, searchMemories, updateMemoryText, type Memory } from '@/features/memory/repository';
+import { findConflicts } from '@/features/tasks/conflicts';
 import { splitRule, withUntil } from '@/features/tasks/recurrence';
 import {
   completeTask,
@@ -183,6 +184,20 @@ async function findTasks(a: Input): Promise<ToolOutcome> {
   });
 }
 
+/**
+ * Other open tasks at (or within half an hour of) the new time. The app asks before saving such a
+ * time by hand; here the task is already saved, so the note tells the model to say so and offer a move.
+ */
+async function clashes(at: number | null, selfId: string) {
+  if (at == null) return {};
+  const found = findConflicts(await listAllOpen(), at, { excludeId: selfId });
+  if (found.length === 0) return {};
+  return {
+    time_conflicts: found.slice(0, 5).map((c) => ({ id: c.task.id, title: c.task.title, when: taskView({ ...c.task, remindAt: c.at }).when })),
+    note: 'Another task is already set at or within 30 minutes of this time. Tell the user which one, and offer to move one of them.',
+  };
+}
+
 async function create(a: Input, toolUseId: string): Promise<ToolOutcome> {
   const title = str(a.title);
   if (!title) return fail('title is required');
@@ -203,7 +218,7 @@ async function create(a: Input, toolUseId: string): Promise<ToolOutcome> {
     preRemindMin: pre,
   });
   return ok(
-    { created: taskView(task) },
+    { created: taskView(task), ...(await clashes(task.remindAt, task.id)) },
     { toolUseId, kind: 'created', taskId: task.id, title: task.title, detail: whenText(task.remindAt), undo: { type: 'delete', id: task.id } },
   );
 }
@@ -267,7 +282,11 @@ async function update(a: Input, toolUseId: string): Promise<ToolOutcome> {
   const timeChanged = after.remindAt !== before.remindAt || after.snoozeAt !== before.snoozeAt || after.repeatRule !== before.repeatRule;
   const shown = occurrenceOnly ? at! : after.remindAt;
   return ok(
-    { updated: taskView(after), moved_occurrence_to: occurrenceOnly ? taskView({ ...after, remindAt: at! }).when : undefined },
+    {
+      updated: taskView(after),
+      moved_occurrence_to: occurrenceOnly ? taskView({ ...after, remindAt: at! }).when : undefined,
+      ...(timeChanged ? await clashes(shown, after.id) : {}),
+    },
     {
       toolUseId,
       kind: 'updated',
