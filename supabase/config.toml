@@ -38,13 +38,21 @@ pass = "env(RESEND_API_KEY)"
 admin_email = "no-reply@dailyplannerai.site"
 sender_name = "Daily"
 
+# The HTML files are generated: edit scripts/emails/content.ts, then `npm run emails:build`.
+# Subjects start with the code so it is readable straight from the notification.
 [auth.email.template.confirmation]
-subject = "Your Daily code / Ваш код для Daily"
+subject = "{{ .Token }} is your Daily code / ваш код Daily"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.recovery]
-subject = "Reset your Daily password / Смена пароля в Daily"
+subject = "{{ .Token }} to reset your Daily password / смена пароля"
 content_path = "./supabase/templates/recovery.html"
+
+# Security notice after a password change (the «Забыли пароль?» flow).
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Your Daily password was changed / Пароль Daily изменён"
+content_path = "./supabase/templates/password_changed.html"
 
 [auth.rate_limit]
 email_sent = 60
