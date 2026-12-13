@@ -26,6 +26,9 @@ Language: `?lang=en` / `?lang=ru`, else the last choice, else the browser langua
 The demo phone plays three phrases; a tap on the field stops it and the chips follow what the visitor types
 (parse.js). Left empty, it goes back to playing.
 
+Analytics: Vercel Web Analytics (cookieless) on index.html and privacy.html, not on unsubscribe.html (its URL
+carries the person's token). Switch it on in the Vercel project: Analytics → Enable. Custom events need Pro.
+
 Contact address on the page and in the policy: `hello@dailyplannerai.site`. That mailbox has to exist.
 
 ## Run locally
