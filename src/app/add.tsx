@@ -19,6 +19,7 @@ import { offerForLimit } from '@/features/account/upsell';
 import { getAccount } from '@/features/account/session';
 import { useLists } from '@/features/lists/hooks';
 import { AiError, parseWithAi } from '@/features/ai/client';
+import { ensureAiConsent } from '@/features/ai/consent';
 import { setPendingDrafts } from '@/features/ai/store';
 import { matchListTag, parseQuickInput, type ParsedInput } from '@/features/quick-add/parse';
 import { TIME_PRESETS } from '@/features/quick-add/presets';
@@ -91,6 +92,7 @@ export default function AddScreen() {
   };
   const runAi = async (input: { audioUri?: string; text?: string }) => {
     if (!signedIn()) return;
+    if (!(await ensureAiConsent())) return;
     const run = ++aiRun.current;
     setAiBusy(true);
     try {
@@ -108,6 +110,7 @@ export default function AddScreen() {
       const err = e instanceof AiError ? e : new AiError('failed');
       if (err.transcript) onChange(err.transcript);
       const t = tr().ai;
+      if (err.code === 'consent_required') return; // declined in the consent alert
       if (err.code === 'not_configured') Alert.alert(t.notConfigured, t.notConfiguredHint);
       else if (err.code === 'signin_required') askSignIn();
       else if (offerForLimit(err.code)) return;

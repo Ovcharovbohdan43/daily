@@ -1,5 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Constants from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -22,6 +23,7 @@ import {
   type ReminderSettings,
 } from '@/features/reminders';
 import { useAccount } from '@/features/account/session';
+import { ensureAiConsent, PRIVACY_URL, revokeAiConsent, SUPPORT_URL, useAiConsent } from '@/features/ai/consent';
 import type { RitualSettings } from '@/features/rituals/schedule';
 import { getRitualSettings, saveRitualSettings } from '@/features/rituals/settings';
 import { ACCENTS, setAccent } from '@/features/appearance/accent';
@@ -48,6 +50,15 @@ export default function SettingsScreen() {
   const templates = useLiveQuery(listTemplates);
   const lastBackup = useLiveQuery(lastBackupAt);
   const [busy, setBusy] = useState(false);
+  const aiConsent = useAiConsent();
+
+  const toggleAiConsent = () => {
+    if (!aiConsent) return void ensureAiConsent();
+    Alert.alert(t.aiConsent.revokeTitle, t.aiConsent.revokeBody, [
+      { text: t.common.cancel, style: 'cancel' },
+      { text: t.aiConsent.revoke, style: 'destructive', onPress: () => void revokeAiConsent() },
+    ]);
+  };
 
   const doExport = () => {
     const options = [t.backup.withPhotos, t.backup.withoutPhotos, t.common.cancel];
@@ -322,15 +333,19 @@ export default function SettingsScreen() {
           {t.rituals.settings.hint}
         </AppText>
 
-        {/* DEBUG: открыть экраны ритуалов вручную. Удалить вместе с остальными отладочными инструментами. */}
-        <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
-          Отладка
-        </AppText>
-        <View style={[styles.card, { backgroundColor: theme.surface }]}>
-          <Row icon="sun.horizon.fill" label="Открыть утреннюю сводку" onPress={() => router.push('/morning')} />
-          <Row icon="moon.stars.fill" label="Открыть вечерний отчёт" onPress={() => router.push('/evening')} />
-          <Row icon="creditcard.fill" label="Открыть экран оплаты" onPress={() => router.push('/paywall')} />
-        </View>
+        {/* Development builds only: open the ritual screens and the paywall by hand. */}
+        {__DEV__ ? (
+          <>
+            <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
+              Отладка
+            </AppText>
+            <View style={[styles.card, { backgroundColor: theme.surface }]}>
+              <Row icon="sun.horizon.fill" label="Открыть утреннюю сводку" onPress={() => router.push('/morning')} />
+              <Row icon="moon.stars.fill" label="Открыть вечерний отчёт" onPress={() => router.push('/evening')} />
+              <Row icon="creditcard.fill" label="Открыть экран оплаты" onPress={() => router.push('/paywall')} />
+            </View>
+          </>
+        ) : null}
 
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
           {t.settings.digest}
@@ -389,6 +404,24 @@ export default function SettingsScreen() {
               </View>
             ))
           )}
+        </View>
+
+        <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
+          {t.about.section}
+        </AppText>
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <Row
+            icon="sparkles"
+            label={t.aiConsent.row}
+            value={aiConsent == null ? undefined : aiConsent ? t.aiConsent.on : t.aiConsent.off}
+            onPress={aiConsent == null ? undefined : toggleAiConsent}
+          />
+          {PRIVACY_URL ? (
+            <Row icon="lock.shield.fill" label={t.about.privacy} onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)} />
+          ) : null}
+          {SUPPORT_URL ? (
+            <Row icon="questionmark.circle.fill" label={t.about.support} onPress={() => void WebBrowser.openBrowserAsync(SUPPORT_URL)} />
+          ) : null}
         </View>
 
         <View style={styles.about}>

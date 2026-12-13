@@ -17,4 +17,9 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/privacy.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/privacy.html?lang=en"/>
   </url>
+  <url>
+    <loc>https://dailyplannerai.site/support.html</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/support.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/support.html?lang=en"/>
+  </url>
 </urlset>

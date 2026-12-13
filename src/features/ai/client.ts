@@ -3,6 +3,7 @@ import { File } from 'expo-file-system';
 import { accessToken } from '@/features/account/session';
 import { listLists, recentTitlesByList } from '@/features/lists/repository';
 
+import { hasAiConsent } from './consent';
 import { buildContext, toDrafts, type DraftTask } from './drafts';
 
 /**
@@ -17,7 +18,16 @@ const TIMEOUT_MS = 60_000;
  * daily_limit: today's abuse cap (Pro) or an old server; free_limit: the free plan's daily parses are
  * used up (offer Pro); monthly_limit: Pro's credits for the month are used up (offer a pack).
  */
-export type AiErrorCode = 'not_configured' | 'offline' | 'unauthorized' | 'signin_required' | 'daily_limit' | 'free_limit' | 'monthly_limit' | 'failed';
+export type AiErrorCode =
+  | 'not_configured'
+  | 'consent_required'
+  | 'offline'
+  | 'unauthorized'
+  | 'signin_required'
+  | 'daily_limit'
+  | 'free_limit'
+  | 'monthly_limit'
+  | 'failed';
 
 /** The server's limit answers as error codes; null when it was not a limit. */
 function limitCode(data: { error?: string; offer?: string }): AiErrorCode | null {
@@ -38,6 +48,16 @@ export class AiError extends Error {
   }
 }
 
+/** A voice recording is kept only until it has been sent (the privacy policy promises this). */
+function deleteRecording(uri: string) {
+  try {
+    const f = new File(uri);
+    if (f.exists) f.delete();
+  } catch (e) {
+    console.warn('[ai] could not delete the recording', e);
+  }
+}
+
 export function aiConfigured(): boolean {
   return URL_.startsWith('https://');
 }
@@ -51,6 +71,8 @@ export async function parseWithAi(
   { defaultList }: { defaultList?: string } = {},
 ): Promise<{ transcript: string; drafts: DraftTask[] }> {
   if (!aiConfigured()) throw new AiError('not_configured');
+  // The screens ask first (ensureAiConsent); this only makes sure nothing leaves without it.
+  if (!(await hasAiConsent())) throw new AiError('consent_required');
   const token = await accessToken();
   if (!token) throw new AiError('signin_required');
   const [lists, examples] = await Promise.all([listLists(), recentTitlesByList(5).catch(() => new Map<string, string[]>())]);
@@ -79,6 +101,7 @@ export async function parseWithAi(
     throw new AiError(offline ? 'offline' : 'failed', '', message);
   } finally {
     clearTimeout(timer);
+    if (input.audioUri) deleteRecording(input.audioUri);
   }
 
   let data: { transcript?: string; tasks?: unknown; error?: string; offer?: string } = {};
@@ -103,6 +126,7 @@ export async function parseWithAi(
  */
 export async function transcribeAudio(audioUri: string): Promise<string> {
   if (!aiConfigured()) throw new AiError('not_configured');
+  if (!(await hasAiConsent())) throw new AiError('consent_required');
   const token = await accessToken();
   if (!token) throw new AiError('signin_required');
   const lists = await listLists().catch(() => []);
@@ -125,6 +149,7 @@ export async function transcribeAudio(audioUri: string): Promise<string> {
     throw new AiError(offline ? 'offline' : 'failed', '', message);
   } finally {
     clearTimeout(timer);
+    deleteRecording(audioUri);
   }
   let data: { transcript?: string; error?: string; offer?: string } = {};
   try {

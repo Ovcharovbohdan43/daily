@@ -8,18 +8,25 @@
     "scheme": "dailyplanner",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
       "supportsTablet": false,
-      "bundleIdentifier": "com.dailyplanner.app"
+      "bundleIdentifier": "com.dailyplanner.app",
+      "usesAppleSignIn": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FBE58A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.dailyplanner.app"
     },
     "web": {
       "output": "server",
@@ -46,15 +53,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Нужен доступ к фото, чтобы прикреплять снимки и документы к задачам.",
-          "cameraPermission": "Нужен доступ к камере, чтобы фотографировать документы для задач."
+          "photosPermission": "Daily needs access to your photos to attach pictures and documents to tasks.",
+          "cameraPermission": "Daily needs the camera to photograph documents for tasks."
         }
       ],
       "expo-sharing",
       [
         "expo-audio",
         {
-          "microphonePermission": "Микрофон нужен, чтобы надиктовывать задачи."
+          "microphonePermission": "Daily needs the microphone so you can dictate tasks."
         }
       ],
       "expo-asset",
@@ -63,6 +70,10 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "locales": {
+      "ru": "./locales/ru.json",
+      "en": "./locales/en.json"
     }
   }
 }

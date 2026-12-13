@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import { getMeta, setMeta } from '@/db/client';
 import { noteCreditsLeft } from '@/features/account/wallet';
+import { hasAiConsent } from '@/features/ai/consent';
 import { accessToken, getAccount, onAccountChange } from '@/features/account/session';
 import { listLists } from '@/features/lists/repository';
 import { countMemories, purgeDeletedMemories } from '@/features/memory/repository';
@@ -208,6 +209,8 @@ async function contextBlock(): Promise<string> {
 export async function sendMessage(text: string) {
   const words = text.trim().slice(0, MAX_INPUT_CHARS);
   if (!words || state.status !== 'idle') return;
+  // The chat screen asks first (ensureAiConsent); nothing is sent to the AI without it.
+  if (!(await hasAiConsent())) return;
   if (state.messages.length && isStale(lastAt)) {
     newChat();
     set({ notice: 'fresh' });
@@ -227,6 +230,7 @@ export async function sendMessage(text: string) {
 /** After an error or a pause: continue from where it stopped (the last message is the user's). */
 export async function retry() {
   if (state.status !== 'idle' || state.messages.at(-1)?.role !== 'user') return;
+  if (!(await hasAiConsent())) return;
   set({ error: null });
   await run();
 }

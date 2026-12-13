@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Daily",
+    "NSPhotoLibraryUsageDescription": "Daily needs access to your photos to attach pictures and documents to tasks.",
+    "NSCameraUsageDescription": "Daily needs the camera to photograph documents for tasks.",
+    "NSMicrophoneUsageDescription": "Daily needs the microphone so you can dictate tasks."
+  },
+  "android": {
+    "app_name": "Daily"
+  }
+}
