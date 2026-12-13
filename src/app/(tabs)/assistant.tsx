@@ -29,6 +29,7 @@ import { offerForLimit } from '@/features/account/upsell';
 import { useAccount } from '@/features/account/session';
 import { creditsLeft, useAiStatus } from '@/features/account/wallet';
 import { AiError, transcribeAudio } from '@/features/ai/client';
+import { ensureAiConsent } from '@/features/ai/consent';
 import {
   chatConfigured,
   loadChat,
@@ -155,8 +156,9 @@ function AssistantScreen() {
     }
   };
 
-  const send = (text: string) => {
+  const send = async (text: string) => {
     if (!text.trim() || busy) return;
+    if (!(await ensureAiConsent())) return; // the text stays in the input
     Haptics.selectionAsync();
     setDraft('');
     void sendMessage(text);

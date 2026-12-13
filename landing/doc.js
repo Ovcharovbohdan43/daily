@@ -16,8 +16,9 @@
   const TITLES = {
     privacy: { ru: 'Политика конфиденциальности · Daily', en: 'Privacy policy · Daily' },
     unsubscribe: { ru: 'Отписка · Daily', en: 'Unsubscribe · Daily' },
+    support: { ru: 'Поддержка · Daily', en: 'Support · Daily' },
   };
-  const page = document.querySelector('[data-unsubscribe]') ? 'unsubscribe' : 'privacy';
+  const page = document.querySelector('[data-unsubscribe]') ? 'unsubscribe' : document.body.dataset.page === 'support' ? 'support' : 'privacy';
   const toggle = document.querySelector('[data-doc-lang]');
   let lang = 'ru';
 

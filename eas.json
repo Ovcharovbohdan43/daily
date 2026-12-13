@@ -1,0 +1,36 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://pcrlfulofryrayvywbzl.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_M9teOkyLJCMY4LMR_HJ-6g_WAoXFktc",
+        "EXPO_PUBLIC_AI_URL": "https://pcrlfulofryrayvywbzl.supabase.co/functions/v1/parse-tasks",
+        "EXPO_PUBLIC_PRIVACY_URL": "https://dailyplannerai.site/privacy.html",
+        "EXPO_PUBLIC_SUPPORT_URL": "https://dailyplannerai.site/support.html"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development"
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "environment": "preview"
+    },
+    "production": {
+      "extends": "base",
+      "autoIncrement": true,
+      "environment": "production"
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

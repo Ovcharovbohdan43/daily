@@ -99,6 +99,7 @@
     finalBody: 'Leave your e‑mail and it will be with you on launch day.',
     footerLabel: 'Documents',
     footerPrivacy: 'Privacy',
+    footerSupport: 'Support',
     // form states (not in the HTML)
     sending: 'Sending…',
     done: 'You are on the list! We will write on launch day.',

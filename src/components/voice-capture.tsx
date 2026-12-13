@@ -12,6 +12,8 @@ import { tr, useT } from '@/i18n';
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
+import { ensureAiConsent } from '@/features/ai/consent';
+
 import { VoiceOrb } from './voice-orb';
 
 const OPTIONS: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
@@ -119,6 +121,8 @@ export function VoiceCapture({
     Keyboard.dismiss();
     setStarting(true);
     try {
+      // The recording goes to speech recognition (OpenAI): ask before recording, not after.
+      if (!(await ensureAiConsent())) return;
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
         Alert.alert(tr().ai.micDenied, tr().ai.micDeniedHint, [

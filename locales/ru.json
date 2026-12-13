@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Daily",
+    "NSPhotoLibraryUsageDescription": "Нужен доступ к фото, чтобы прикреплять снимки и документы к задачам.",
+    "NSCameraUsageDescription": "Нужен доступ к камере, чтобы фотографировать документы для задач.",
+    "NSMicrophoneUsageDescription": "Микрофон нужен, чтобы надиктовывать задачи."
+  },
+  "android": {
+    "app_name": "Daily"
+  }
+}

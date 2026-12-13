@@ -701,4 +701,25 @@ export const en: Dict = {
     hint: 'Memory is stored only on your phone and included in backups. The assistant sees only the facts it needs for an answer.',
   },
   boot: { error: 'Startup error', dbTimeout: 'The database did not open within 10 seconds' },
+  aiConsent: {
+    title: 'Allow AI features?',
+    body:
+      'To read your phrases, recognise speech and answer in the chat, Daily sends its server your request, your list names and the tasks and memory facts the answer needs, and for voice, the recording. ' +
+      'The server passes them to third-party AI services: Anthropic (Claude) for answers and task parsing, OpenAI for speech recognition. ' +
+      'They process the data only to answer and do not train models on it.\n\nWithout permission the AI features do not work; everything else in Daily works as usual. You can withdraw it in Settings.',
+    allow: 'Allow',
+    notNow: 'Not now',
+    policy: 'Privacy policy',
+    row: 'AI features',
+    on: 'Allowed',
+    off: 'Not allowed',
+    revokeTitle: 'Withdraw permission?',
+    revokeBody: 'The assistant, dictation and AI phrase parsing will stop working until you allow them again.',
+    revoke: 'Withdraw',
+  },
+  about: {
+    section: 'About',
+    privacy: 'Privacy policy',
+    support: 'Support',
+  },
 };
