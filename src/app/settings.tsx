@@ -1,10 +1,12 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActionSheetIOS, Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import { DailyAvatar } from '@/components/daily-avatar';
 import { Icon } from '@/components/icon';
 import { Radius, Spacing } from '@/constants/theme';
 import {
@@ -31,6 +33,7 @@ import { LANGS, useLang, useT } from '@/i18n';
 import { setLang } from '@/i18n/persist';
 import { formatWhen } from '@/lib/dates';
 import { emit, on } from '@/lib/events';
+import { showActionSheet } from '@/lib/action-sheet';
 
 
 export default function SettingsScreen() {
@@ -48,7 +51,7 @@ export default function SettingsScreen() {
 
   const doExport = () => {
     const options = [t.backup.withPhotos, t.backup.withoutPhotos, t.common.cancel];
-    ActionSheetIOS.showActionSheetWithOptions({ title: t.backup.exportTitle, options, cancelButtonIndex: 2 }, async (i) => {
+    showActionSheet({ title: t.backup.exportTitle, message: t.backup.privacy, options, cancelButtonIndex: 2 }, async (i) => {
       if (i === 2) return;
       setBusy(true);
       try {
@@ -234,6 +237,7 @@ export default function SettingsScreen() {
         </View>
 
         <View style={[styles.card, styles.gap, { backgroundColor: theme.surface }]}>
+          <Row icon="brain.head.profile" label={t.memory.settingsRow} onPress={() => router.push('/memory')} />
           <Row icon="questionmark.circle.fill" label={t.onboarding.replay} onPress={() => router.push('/onboarding')} />
         </View>
 
@@ -318,6 +322,16 @@ export default function SettingsScreen() {
           {t.rituals.settings.hint}
         </AppText>
 
+        {/* DEBUG: открыть экраны ритуалов вручную. Удалить вместе с остальными отладочными инструментами. */}
+        <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
+          Отладка
+        </AppText>
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <Row icon="sun.horizon.fill" label="Открыть утреннюю сводку" onPress={() => router.push('/morning')} />
+          <Row icon="moon.stars.fill" label="Открыть вечерний отчёт" onPress={() => router.push('/evening')} />
+          <Row icon="creditcard.fill" label="Открыть экран оплаты" onPress={() => router.push('/paywall')} />
+        </View>
+
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
           {t.settings.digest}
         </AppText>
@@ -375,6 +389,14 @@ export default function SettingsScreen() {
               </View>
             ))
           )}
+        </View>
+
+        <View style={styles.about}>
+          <DailyAvatar size={56} />
+          <AppText variant="bodyStrong">Daily</AppText>
+          <AppText variant="caption" color="textSecondary">
+            {t.settings.version(Constants.expoConfig?.version ?? '')}
+          </AppText>
         </View>
       </ScrollView>
     </>
@@ -462,6 +484,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: Spacing.lg, paddingBottom: 60 },
   gap: { marginTop: Spacing.md },
   sectionTitle: { paddingTop: Spacing.lg, paddingBottom: Spacing.sm, paddingHorizontal: Spacing.xs },
+  about: { alignItems: 'center', gap: Spacing.xs, paddingTop: Spacing.xxl, paddingBottom: Spacing.lg },
   note: { paddingHorizontal: Spacing.xs, paddingVertical: Spacing.sm },
   card: { borderRadius: Radius.md, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: 14 },

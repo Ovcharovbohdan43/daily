@@ -87,3 +87,33 @@ export async function recentTitlesByList(perList = 5): Promise<Map<string, strin
   for (const r of rows) out.set(r.list, [...(out.get(r.list) ?? []), r.title]);
   return out;
 }
+
+export interface ListPreview {
+  /** The open task to show under the list name: the soonest with a time, else the newest without one. */
+  next: { id: string; title: string; remindAt: number | null } | null;
+  /** Tasks finished in this list (for the progress line). */
+  done: number;
+}
+
+/** One query for the «Списки» tab: what comes next in each list and how much is already done. */
+export async function listPreviews(): Promise<Map<string, ListPreview>> {
+  const rows = await db.getAllAsync<{ list: string; id: string | null; title: string | null; remind_at: number | null; done: number }>(
+    `WITH ranked AS (
+       SELECT list, id, title, remind_at,
+              ROW_NUMBER() OVER (PARTITION BY list ORDER BY remind_at IS NULL, remind_at, created_at DESC) AS rn
+         FROM tasks WHERE deleted_at IS NULL AND done_at IS NULL
+     ),
+     done AS (
+       SELECT list, COUNT(*) AS n FROM tasks WHERE deleted_at IS NULL AND done_at IS NOT NULL GROUP BY list
+     )
+     SELECT l.id AS list, r.id, r.title, r.remind_at, COALESCE(d.n, 0) AS done
+       FROM lists l
+       LEFT JOIN ranked r ON r.list = l.id AND r.rn = 1
+       LEFT JOIN done d ON d.list = l.id`,
+  );
+  const out = new Map<string, ListPreview>();
+  for (const r of rows) {
+    out.set(r.list, { next: r.id ? { id: r.id, title: r.title ?? '', remindAt: r.remind_at } : null, done: r.done });
+  }
+  return out;
+}

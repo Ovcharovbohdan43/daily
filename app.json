@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Ежедневник",
+    "name": "Daily",
     "slug": "daily-planner",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -30,13 +30,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#2F6BFF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 96,
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/images/splash-mascot.png",
+          "imageWidth": 160,
           "resizeMode": "contain",
           "dark": {
-            "backgroundColor": "#2F6BFF",
-            "image": "./assets/images/splash-icon.png"
+            "backgroundColor": "#000000",
+            "image": "./assets/images/splash-mascot.png"
           }
         }
       ],

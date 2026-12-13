@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { DAILY } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { dayKey, getNote, saveNote } from '@/features/journal/repository';
 import { useTheme } from '@/hooks/use-theme';
@@ -39,7 +40,9 @@ export function DayNoteCard({ now }: { now: number }) {
   return (
     <View style={[styles.card, { backgroundColor: theme.surface }]}>
       <View style={styles.head}>
-        <Icon name="book.closed.fill" size={16} color="accent" />
+        <View style={[styles.badge, { backgroundColor: DAILY.yellow }]}>
+          <Icon name="book.closed.fill" size={15} color="textOnLight" />
+        </View>
         <AppText variant="bodyStrong" style={styles.flex}>
           {t.journal.card}
         </AppText>
@@ -56,16 +59,17 @@ export function DayNoteCard({ now }: { now: number }) {
         multiline
         placeholder={t.journal.placeholder}
         placeholderTextColor={theme.textSecondary}
-        style={[styles.input, { color: theme.text }]}
+        style={[styles.input, { color: theme.text, backgroundColor: theme.surfaceMuted }]}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.sm, marginTop: Spacing.lg },
-  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  input: { fontSize: 16, lineHeight: 22, minHeight: 70, textAlignVertical: 'top' },
+  card: { borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.md, marginTop: Spacing.lg },
+  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  badge: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  input: { fontSize: 16, lineHeight: 22, minHeight: 84, textAlignVertical: 'top', borderRadius: Radius.md, padding: Spacing.md, paddingTop: Spacing.md },
   flex: { flex: 1 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   linkText: { fontWeight: '600' },

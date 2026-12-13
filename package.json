@@ -34,6 +34,8 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
+    "react-native-purchases": "^12.2.0",
+    "react-native-purchases-ui": "^12.2.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
@@ -60,7 +62,11 @@
     "lint": "expo lint",
     "test": "tsx --tsconfig tsconfig.json --test tests/*.test.ts",
     "eval:ai": "tsx --tsconfig tsconfig.json scripts/ai-eval/run.ts",
-    "pro": "tsx scripts/pro.ts"
+    "eval:chat": "tsx --tsconfig tsconfig.json scripts/ai-eval/chat.ts",
+    "pro": "tsx scripts/pro.ts",
+    "emails:build": "tsx scripts/emails/build.ts",
+    "emails:preview": "tsx scripts/emails/preview.ts",
+    "emails:send": "tsx scripts/emails/send.ts"
   },
   "private": true
 }

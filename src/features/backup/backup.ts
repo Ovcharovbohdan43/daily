@@ -4,6 +4,7 @@ import * as Sharing from 'expo-sharing';
 
 import { db, getMeta, setMeta } from '@/db/client';
 import { loadAccent } from '@/features/appearance/accent';
+import { reindexMemories } from '@/features/memory/repository';
 import { tr } from '@/i18n';
 import { loadLang } from '@/i18n/persist';
 import { emit } from '@/lib/events';
@@ -15,9 +16,11 @@ import { emit } from '@/lib/events';
  */
 const APP = 'daily-planner';
 const FORMAT = 1;
-const TABLES = ['lists', 'tasks', 'checklist_items', 'attachments', 'completions', 'day_notes', 'templates', 'meta'] as const;
+const TABLES = ['lists', 'tasks', 'checklist_items', 'attachments', 'completions', 'day_notes', 'templates', 'memories', 'meta'] as const;
 /** Device-specific meta that must not travel between phones. */
-const META_SKIP = new Set(['last_response', 'last_backup']);
+// chat_session: the assistant conversation is a working scratchpad, not data worth restoring.
+// pro_until: a cache of the signed-in account's Pro; restoring it would hand Pro to whoever restores.
+const META_SKIP = new Set(['last_response', 'last_backup', 'chat_session', 'pro_until']);
 const PHOTO_DIR = 'attachments';
 
 type Row = Record<string, string | number | null>;
@@ -43,6 +46,8 @@ export async function exportBackup(withPhotos: boolean): Promise<void> {
   for (const name of TABLES) {
     let rows = await db.getAllAsync<Row>(`SELECT * FROM ${name}`);
     if (name === 'meta') rows = rows.filter((r) => !META_SKIP.has(String(r.key)));
+    // Facts the assistant was told to forget must not survive in a backup file.
+    if (name === 'memories') rows = rows.filter((r) => r.deleted_at == null);
     tables[name] = rows;
   }
   const data: BackupFile = { app: APP, format: FORMAT, exportedAt: Date.now(), tables };
@@ -114,7 +119,7 @@ export async function restoreBackup(data: BackupFile): Promise<void> {
       }
     }
   });
-  await Promise.all([loadAccent().catch(() => {}), loadLang().catch(() => {})]);
+  await Promise.all([loadAccent().catch(() => {}), loadLang().catch(() => {}), reindexMemories()]);
   emit('tasks:changed'); // re-queries every screen and rebuilds the notification queue
 }
 

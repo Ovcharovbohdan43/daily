@@ -10,3 +10,53 @@ verify_jwt = false
 
 [functions.whoami]
 verify_jwt = false
+
+[functions.chat]
+# The function checks the user's token itself.
+verify_jwt = false
+
+[functions.sync-purchases]
+# The function checks the user's token itself.
+verify_jwt = false
+
+[functions.waitlist]
+# Public sign-up from the landing page: no user token; the function checks origin, rate and input itself.
+verify_jwt = false
+
+# ---------- Auth e-mails: confirmation and password reset by 6-digit code, sent through Resend ----------
+# Pushed to the project with `npx supabase config push` (only what is declared here changes).
+# RESEND_API_KEY comes from supabase/.env (not committed).
+
+[auth.email]
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "60s"
+
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "no-reply@dailyplannerai.site"
+sender_name = "Daily"
+
+# The HTML files are generated: edit scripts/emails/content.ts, then `npm run emails:build`.
+# Subjects start with the code so it is readable straight from the notification.
+[auth.email.template.confirmation]
+subject = "{{ .Token }} is your Daily code / ваш код Daily"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "{{ .Token }} to reset your Daily password / смена пароля"
+content_path = "./supabase/templates/recovery.html"
+
+# Security notice after a password change (the «Забыли пароль?» flow).
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Your Daily password was changed / Пароль Daily изменён"
+content_path = "./supabase/templates/password_changed.html"
+
+[auth.rate_limit]
+email_sent = 60

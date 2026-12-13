@@ -81,7 +81,7 @@ export default function ListScreen() {
         keyExtractor={(t) => t.id}
         contentContainerStyle={listStyles.content}
         renderItem={({ item }) => <SwipeableTaskRow task={item} now={now} />}
-        ListEmptyComponent={<EmptyState icon={(smart?.icon ?? list?.icon ?? 'tray') as never} title={t.lists.emptyHere} />}
+        ListEmptyComponent={<EmptyState image="today" compact title={t.lists.emptyHere} />}
       />
       {id !== 'done' ? (
         <Pressable

@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { getMeta, setMeta } from '@/db/client';
-import { tr } from '@/i18n';
+import { getLang, tr } from '@/i18n';
 import { accountsConfigured, keychainError, SUPABASE_KEY, SUPABASE_URL, supabase } from '@/lib/supabase';
 
 import { isProActive } from './pro';
@@ -21,10 +21,28 @@ export interface AccountState {
 let state: AccountState = { status: 'loading', userId: null, email: null, proUntil: null, pro: false };
 const listeners = new Set<() => void>();
 
+let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+
 function set(next: Partial<AccountState>) {
   state = { ...state, ...next };
   state.pro = state.status === 'signedIn' && isProActive(state.proUntil);
+  scheduleExpiry();
   listeners.forEach((l) => l());
+}
+
+/**
+ * Pro ends at pro_until even while the app stays open: recompute then, and ask the server (a renewal
+ * moves pro_until on). setTimeout holds at most ~24 days, so far dates are re-armed on the way.
+ */
+function scheduleExpiry() {
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiryTimer = null;
+  if (!state.pro || state.proUntil == null) return;
+  const wait = Math.min(state.proUntil - Date.now() + 500, 2_000_000_000);
+  expiryTimer = setTimeout(() => {
+    set({});
+    void refreshProfile();
+  }, Math.max(wait, 0));
 }
 
 export function useAccount(): AccountState {
@@ -39,21 +57,30 @@ export function useAccount(): AccountState {
 
 export const getAccount = () => state;
 
+/** Calls `fn` after every account change (sign-in, sign-out, Pro). Returns the unsubscribe. */
+export function onAccountChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 /** Last session seen from an auth event: a fallback if reading it back from storage fails. */
 let lastSession: Session | null = null;
 
 /** Pro status from the server; falls back to the cached value when offline. */
 export async function refreshProfile(): Promise<void> {
-  if (!state.userId) return;
+  const uid = state.userId;
+  if (!uid) return;
   const token = await accessToken();
   if (!token) return;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=pro_until&id=eq.${state.userId}`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=pro_until&id=eq.${uid}`, {
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return;
     const rows = (await res.json()) as { pro_until: string | null }[];
     const proUntil = rows[0]?.pro_until ? Date.parse(rows[0].pro_until) : null;
+    // The user signed out or switched accounts meanwhile: this answer is someone else's.
+    if (state.userId !== uid) return;
     await setMeta('pro_until', proUntil == null ? '' : String(proUntil));
     set({ proUntil });
   } catch {
@@ -158,7 +185,11 @@ function fail(e: AuthError | null): void {
         ? t.exists
         : code === 'email_not_confirmed'
           ? t.notConfirmed
-          : code === 'weak_password'
+          : code === 'otp_expired' || code === 'otp_disabled' || code === 'invalid_otp'
+            ? t.badCode
+            : code === 'same_password'
+              ? t.samePassword
+              : code === 'weak_password'
             ? t.weak
             : code.includes('rate_limit')
               ? t.rateLimit
@@ -188,16 +219,45 @@ export async function signInWithPassword(email: string, password: string): Promi
   fail(error);
 }
 
-/** 'signedIn' right away, or 'confirm' when the project asks to confirm the e-mail first. */
+/**
+ * 'signedIn' right away, or 'confirm': the project wants the e-mail confirmed first, and a 6-digit
+ * code is on its way (verifyEmailCode). The app's language goes into the user's metadata, so the
+ * e-mails (supabase/templates) come in it.
+ */
 export async function signUp(email: string, password: string): Promise<'signedIn' | 'confirm'> {
-  const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+  const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { locale: getLang() } } });
   fail(error);
-  return data.session ? 'signedIn' : 'confirm';
+  if (data.session) return 'signedIn';
+  // An address that is already registered and confirmed gets a look-alike answer with no identities
+  // (Supabase hides which addresses exist) and no e-mail: say so instead of waiting for a code.
+  if (data.user && data.user.identities?.length === 0) throw new AccountError(tr().account.errors.exists);
+  return 'confirm';
 }
 
-export async function resetPassword(email: string): Promise<void> {
+/** Confirms the e-mail with the code from the sign-up e-mail; signs in. */
+export async function verifyEmailCode(email: string, code: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: 'email' });
+  fail(error);
+}
+
+/** Sends the sign-up code again (Supabase allows one e-mail a minute per address). */
+export async function resendEmailCode(email: string): Promise<void> {
+  const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
+  fail(error);
+}
+
+/** Sends a 6-digit code for setting a new password (resetWithCode). */
+export async function sendResetCode(email: string): Promise<void> {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
   fail(error);
+}
+
+/** Checks the reset code (that signs in) and sets the new password in one go. */
+export async function resetWithCode(email: string, code: string, password: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: 'recovery' });
+  fail(error);
+  const { error: e2 } = await supabase.auth.updateUser({ password });
+  fail(e2);
 }
 
 export async function signOut(): Promise<void> {

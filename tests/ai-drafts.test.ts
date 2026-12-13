@@ -77,3 +77,13 @@ test('a date without a said time is marked for a question', () => {
   assert.equal(notSaid.timeOfDayKnown, false);
   assert.equal(legacy.timeOfDayKnown, true);
 });
+
+test('repeat end and N-th weekday from the server', () => {
+  const r = (repeat: object, remind_at = '2026-12-10T09:00') => toDrafts([{ ...base, title: 'x', remind_at, repeat }], lists, now)[0].repeatRule;
+  const none = { every_n: null, every_unit: null, weekdays: [], nth: null, until: null, count: null };
+  assert.equal(r({ ...none, kind: 'daily', until: '2026-12-20' }), 'daily;until=20261220');
+  assert.equal(r({ ...none, kind: 'weekly', count: 3 }), 'weekly;until=20261224');
+  assert.equal(r({ ...none, kind: 'monthly_nth', nth: -1, weekdays: [5] }), 'nth_-1_5');
+  assert.equal(r({ ...none, kind: 'monthly_nth', nth: 7, weekdays: [5] }), 'none');
+  assert.equal(r({ ...none, kind: 'daily', until: '2026-12-01' }), 'daily'); // end before start: ignored
+});

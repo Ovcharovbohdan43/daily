@@ -13,10 +13,13 @@ import { Icon } from './icon';
 const HOUR_H = 56;
 const BLOCK_H = 44;
 const LABEL_W = 44;
+/** Room above the first and below the last hour, so their labels are not cut off. */
+const PAD = 12;
 
 /**
  * Vertical hour rail for today's timed tasks. Free windows are visible at a glance,
- * the red line marks «now». Overlapping tasks split into side-by-side columns.
+ * the red line with the current time marks «now» and the hours already gone are shaded.
+ * Overlapping tasks split into side-by-side columns.
  */
 export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
   const theme = useTheme();
@@ -47,20 +50,35 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
   const cols = Math.max(1, colEnds.length);
   const nowTop = topOf(now);
 
+  const height = span * HOUR_H;
+  const showNow = nowTop >= 0 && nowTop <= height;
+
   return (
-    <View style={[styles.wrap, { height: span * HOUR_H, backgroundColor: theme.surface }]}>
+    <View style={[styles.wrap, { height: height + PAD * 2, backgroundColor: theme.surface }]}>
+      {/* The part of the day already gone is shaded, so «what's left» reads at a glance. */}
+      {showNow ? <View style={[styles.past, { height: PAD + nowTop, backgroundColor: theme.surfaceMuted }]} pointerEvents="none" /> : null}
+
+      {Array.from({ length: span }, (_, i) => {
+        const hour = startHour + i;
+        const gone = hour < nowHour;
+        return (
+          <View key={i} style={[styles.hourRow, { top: PAD + i * HOUR_H }]}>
+            <AppText variant="caption" color={gone ? 'textSecondary' : 'text'} style={[styles.hourLabel, gone && styles.hourGone]}>
+              {String(hour).padStart(2, '0')}:00
+            </AppText>
+            <View style={[styles.hourLine, { backgroundColor: theme.border }]} />
+          </View>
+        );
+      })}
+      {/* Faint half-hour marks. */}
       {Array.from({ length: span }, (_, i) => (
-        <View key={i} style={[styles.hourRow, { top: i * HOUR_H }]}>
-          <AppText variant="caption" color="textSecondary" style={styles.hourLabel}>
-            {String(startHour + i).padStart(2, '0')}:00
-          </AppText>
-          <View style={[styles.hourLine, { backgroundColor: theme.border }]} />
-        </View>
+        <View key={`h${i}`} style={[styles.halfLine, { top: PAD + i * HOUR_H + HOUR_H / 2, borderColor: theme.border }]} />
       ))}
 
       {placed.map(({ task, top, col }) => {
         const done = task.doneAt != null;
-        const color = task.listColor && task.list !== 'inbox' ? task.listColor : theme.accent;
+        const late = task.remindAt! < now && !done;
+        const color = late ? theme.danger : task.listColor && task.list !== 'inbox' ? task.listColor : theme.accent;
         return (
           <Pressable
             key={task.id}
@@ -68,31 +86,50 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
             style={({ pressed }) => [
               styles.block,
               {
-                top: top + 2,
+                top: PAD + top + 2,
                 left: `${(col / cols) * 100}%`,
                 width: `${100 / cols}%`,
-                opacity: pressed ? 0.7 : done ? 0.5 : 1,
+                opacity: pressed ? 0.7 : done ? 0.55 : 1,
               },
             ]}>
-            <View style={[styles.blockInner, { backgroundColor: theme.surfaceMuted, borderLeftColor: color }]}>
-              <View style={styles.blockTitle}>
-                {task.priority > 0 ? <Icon name="flag.fill" size={11} color="warning" /> : null}
-                <AppText variant="caption" style={styles.title} numberOfLines={1}>
-                  {task.title}
+            <View style={[styles.blockInner, { backgroundColor: `${color}24` }]}>
+              <View style={[styles.blockBar, { backgroundColor: color }]} />
+              <View style={styles.blockText}>
+                <View style={styles.blockTitle}>
+                  {done ? <Icon name="checkmark.circle.fill" size={12} color="success" /> : null}
+                  {task.priority > 0 && !done ? <Icon name="flag.fill" size={11} color="warning" /> : null}
+                  <AppText
+                    variant="caption"
+                    style={[styles.title, done && { textDecorationLine: 'line-through', color: theme.textSecondary }]}
+                    numberOfLines={1}>
+                    {task.title}
+                  </AppText>
+                </View>
+                <AppText variant="caption" style={[styles.time, { color: late ? theme.danger : theme.textSecondary }]}>
+                  {formatTime(task.remindAt!)}
+                  {late ? ` · ${t.today.overdueSuffix}` : ''}
                 </AppText>
               </View>
-              <AppText variant="caption" color="textSecondary" style={styles.time}>
-                {formatTime(task.remindAt!)}
-                {task.remindAt! < now && !done ? ` · ${t.today.overdueSuffix}` : ''}
-              </AppText>
             </View>
           </Pressable>
         );
       })}
 
-      {nowTop >= 0 && nowTop <= span * HOUR_H ? (
-        <View style={[styles.now, { top: nowTop }]} pointerEvents="none">
-          <View style={[styles.nowDot, { backgroundColor: theme.danger }]} />
+      {timed.length === 0 ? (
+        <View style={[styles.empty, { top: PAD + Math.max(0, nowTop) + 12 }]} pointerEvents="none">
+          <AppText variant="caption" color="textSecondary">
+            {t.today.timelineEmpty}
+          </AppText>
+        </View>
+      ) : null}
+
+      {showNow ? (
+        <View style={[styles.now, { top: PAD + nowTop - 10 }]} pointerEvents="none">
+          <View style={[styles.nowPill, { backgroundColor: theme.danger }]}>
+            <AppText variant="caption" color="accentText" style={styles.nowText}>
+              {formatTime(now)}
+            </AppText>
+          </View>
           <View style={[styles.nowLine, { backgroundColor: theme.danger }]} />
         </View>
       ) : null}
@@ -102,15 +139,22 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
 
 const styles = StyleSheet.create({
   wrap: { borderRadius: Radius.lg, paddingLeft: LABEL_W + Spacing.sm, paddingRight: Spacing.sm, overflow: 'hidden' },
+  past: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0.45 },
   hourRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start' },
-  hourLabel: { width: LABEL_W, textAlign: 'right', fontSize: 11, marginTop: -7, paddingTop: 0 },
+  hourLabel: { width: LABEL_W, textAlign: 'right', fontSize: 11, marginTop: -7, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  hourGone: { fontWeight: '400', opacity: 0.7 },
   hourLine: { flex: 1, height: StyleSheet.hairlineWidth, marginLeft: Spacing.sm },
-  block: { position: 'absolute', height: BLOCK_H, paddingRight: 3 },
-  blockInner: { flex: 1, borderRadius: Radius.sm, borderLeftWidth: 3, paddingHorizontal: 8, justifyContent: 'center' },
+  halfLine: { position: 'absolute', left: LABEL_W + Spacing.sm * 2, right: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderStyle: 'dashed', opacity: 0.6 },
+  block: { position: 'absolute', height: BLOCK_H, paddingRight: 4 },
+  blockInner: { flex: 1, flexDirection: 'row', borderRadius: Radius.sm + 2, overflow: 'hidden' },
+  blockBar: { width: 4 },
+  blockText: { flex: 1, paddingHorizontal: 8, justifyContent: 'center', gap: 1 },
   blockTitle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: { fontWeight: '600', fontSize: 13, flexShrink: 1 },
-  time: { fontSize: 11 },
-  now: { position: 'absolute', left: LABEL_W, right: 0, flexDirection: 'row', alignItems: 'center' },
-  nowDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 2 },
-  nowLine: { flex: 1, height: 1.5 },
+  time: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  empty: { position: 'absolute', left: LABEL_W + Spacing.sm * 2, right: Spacing.sm, alignItems: 'center' },
+  now: { position: 'absolute', left: 4, right: 0, height: 20, flexDirection: 'row', alignItems: 'center' },
+  nowPill: { width: LABEL_W, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  nowText: { fontSize: 11, lineHeight: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  nowLine: { flex: 1, height: 2, borderRadius: 1 },
 });

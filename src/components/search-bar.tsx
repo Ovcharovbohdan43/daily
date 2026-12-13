@@ -7,7 +7,7 @@ import { useT } from '@/i18n';
 import { Icon } from './icon';
 
 /** Search field used on «Списки» and «Предстоящее». */
-export function SearchBar({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function SearchBar({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   const theme = useTheme();
   const t = useT();
   return (
@@ -16,7 +16,7 @@ export function SearchBar({ value, onChange }: { value: string; onChange: (v: st
       <TextInput
         value={value}
         onChangeText={onChange}
-        placeholder={t.search.placeholder}
+        placeholder={placeholder ?? t.search.placeholder}
         placeholderTextColor={theme.textSecondary}
         style={[styles.input, { color: theme.text }]}
         returnKeyType="search"

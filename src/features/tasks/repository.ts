@@ -2,8 +2,9 @@ import { db } from '@/db/client';
 import { emit } from '@/lib/events';
 import { newId } from '@/lib/id';
 
+import { moveTime, type MoveTarget } from './move-time';
 import { nextOccurrence } from './recurrence';
-import { matchesQuery, taskHaystack } from './search';
+import { matchCount, matchesQuery, taskHaystack } from './search';
 import { rowToTask, type RepeatRule, type Task, type TaskList, type TaskRow } from './types';
 
 const ALIVE = 'deleted_at IS NULL';
@@ -95,18 +96,32 @@ export async function completeTask(id: string, occurrence?: number): Promise<voi
     // Skip past the occurrence being completed (now, the current anchor, or an explicit one).
     const after = Math.max(now, task.remindAt, occurrence ?? 0);
     const next = nextOccurrence(task.remindAt, task.repeatRule, after);
-    await db.runAsync(
-      'UPDATE tasks SET remind_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?',
-      next,
-      now,
-      id,
-    );
+    if (next == null) {
+      // The series has reached its end date: this was the last time, the task is done.
+      await db.runAsync('UPDATE tasks SET done_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', now, now, id);
+    } else {
+      await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', next, now, id);
+    }
   } else {
     await db.runAsync('UPDATE tasks SET done_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', now, now, id);
   }
   // History for statistics (repeating tasks never get done_at, so this is the only record).
   await db.runAsync('INSERT INTO completions (id, task_id, done_at) VALUES (?, ?, ?)', newId(), id, now);
   emit('tasks:changed');
+}
+
+/**
+ * «Пропустить этот раз»: a repeating task jumps to its next occurrence WITHOUT a completion record
+ * (statistics stay honest). Returns the next time, or null when that was the last one (then it is closed).
+ */
+export async function skipOccurrence(id: string, now = Date.now()): Promise<number | null> {
+  const task = await getTask(id);
+  if (!task || task.repeatRule === 'none' || task.remindAt == null) return null;
+  const next = nextOccurrence(task.remindAt, task.repeatRule, Math.max(now, task.remindAt));
+  if (next == null) await db.runAsync('UPDATE tasks SET done_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', now, now, id);
+  else await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', next, now, id);
+  emit('tasks:changed');
+  return next;
 }
 
 export async function reopenTask(id: string): Promise<void> {
@@ -201,8 +216,9 @@ export function listWithReminders(): Promise<Task[]> {
  * in several spellings. Filtering is in JS because SQLite LOWER() does not handle Cyrillic.
  * Order: upcoming first (soonest on top), then without time, then overdue, then done.
  */
-export async function searchTasks(q: string, now = Date.now()): Promise<Task[]> {
+export async function searchTasks(q: string, now = Date.now(), { anyWord = false }: { anyWord?: boolean } = {}): Promise<Task[]> {
   if (!q.trim()) return [];
+  if (anyWord) return searchTasksAnyWord(q);
   const all = await query(`SELECT ${WITH_COUNTS} FROM tasks WHERE ${ALIVE}`);
   const items = await db.getAllAsync<{ task_id: string; text: string }>('SELECT task_id, text FROM checklist_items');
   const checklists = new Map<string, string[]>();
@@ -212,6 +228,23 @@ export async function searchTasks(q: string, now = Date.now()): Promise<Task[]> 
     .filter((t) => matchesQuery(taskHaystack(t, checklists.get(t.id)), q))
     .sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (b.remindAt ?? 0) - (a.remindAt ?? 0) : (a.remindAt ?? 0) - (b.remindAt ?? 0)))
     .slice(0, 200);
+}
+
+/**
+ * The assistant's fallback when no task has every word: tasks with any word of the query (by stem),
+ * most matched words first, then open before done, newest first.
+ */
+async function searchTasksAnyWord(q: string): Promise<Task[]> {
+  const all = await query(`SELECT ${WITH_COUNTS} FROM tasks WHERE ${ALIVE}`);
+  const items = await db.getAllAsync<{ task_id: string; text: string }>('SELECT task_id, text FROM checklist_items');
+  const checklists = new Map<string, string[]>();
+  for (const i of items) checklists.set(i.task_id, [...(checklists.get(i.task_id) ?? []), i.text]);
+  return all
+    .map((t) => ({ t, n: matchCount(taskHaystack(t, checklists.get(t.id)), q) }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || Number(a.t.doneAt != null) - Number(b.t.doneAt != null) || b.t.createdAt - a.t.createdAt)
+    .slice(0, 200)
+    .map((x) => x.t);
 }
 
 // ---------- Undo support ----------
@@ -297,19 +330,7 @@ export async function smartCounts(now: number, endOfToday: number): Promise<{ to
   };
 }
 
-export type MoveTarget = 'today' | 'tomorrow' | 'notime';
-
-/** Where an overdue task lands: same clock time today (or the next full hour if that has passed) / tomorrow. */
-export function moveTime(remindAt: number, target: Exclude<MoveTarget, 'notime'>, now: number): number {
-  const src = new Date(remindAt);
-  const d = new Date(now);
-  if (target === 'tomorrow') return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, src.getHours(), src.getMinutes()).getTime();
-  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), src.getHours(), src.getMinutes()).getTime();
-  if (today > now) return today;
-  const nextHour = new Date(now);
-  nextHour.setMinutes(0, 0, 0);
-  return nextHour.getTime() + 3600_000;
-}
+export { moveTime, type MoveTarget } from './move-time';
 
 /**
  * Bulk move of overdue tasks in one transaction.
@@ -321,10 +342,11 @@ export async function moveTasks(tasks: Task[], target: MoveTarget, now = Date.no
     for (const t of tasks) {
       if (t.remindAt == null) continue;
       const at = target === 'notime' ? null : moveTime(t.remindAt, target, now);
-      if (t.repeatRule === 'none') {
+      const next = t.repeatRule === 'none' ? null : nextOccurrence(t.remindAt, t.repeatRule, now);
+      if (next == null) {
+        // One-off, or a series with nothing left: the time itself moves.
         await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', at, now, t.id);
       } else {
-        const next = nextOccurrence(t.remindAt, t.repeatRule, now);
         await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = ?, updated_at = ? WHERE id = ?', next, at, now, t.id);
       }
     }
@@ -368,10 +390,10 @@ export async function countUnfinished(now = Date.now()): Promise<number> {
  * occurrence is skipped and a one-off fire is added at `at`, so the series keeps its schedule.
  */
 export async function rescheduleTask(task: Task, at: number, now = Date.now()): Promise<void> {
-  if (task.repeatRule === 'none' || task.remindAt == null) {
+  const next = task.repeatRule === 'none' || task.remindAt == null ? null : nextOccurrence(task.remindAt, task.repeatRule, now);
+  if (next == null) {
     await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = NULL, done_at = NULL, updated_at = ? WHERE id = ?', at, now, task.id);
   } else {
-    const next = nextOccurrence(task.remindAt, task.repeatRule, now);
     await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = ?, updated_at = ? WHERE id = ?', next, next === at ? null : at, now, task.id);
   }
   emit('tasks:changed');

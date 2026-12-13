@@ -1,10 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { pickTemplate } from '@/features/templates/pick';
 import { applyTemplate, saveChecklistAsTemplate } from '@/features/templates/repository';
 import { useT } from '@/i18n';
+import { showPrompt } from '@/lib/prompt';
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
@@ -19,17 +20,11 @@ export function ChecklistTools({ taskId, taskTitle, hasItems }: { taskId: string
   };
 
   const save = () =>
-    Alert.prompt(
-      t.checklist.saveAsTemplate,
-      t.checklist.templateName,
-      async (name) => {
-        if (await saveChecklistAsTemplate(taskId, name)) {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        }
-      },
-      'plain-text',
-      taskTitle,
-    );
+    showPrompt({ title: t.checklist.saveAsTemplate, message: t.checklist.templateName, defaultValue: taskTitle }, async (name) => {
+      if (await saveChecklistAsTemplate(taskId, name)) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    });
 
   return (
     <View style={styles.row}>

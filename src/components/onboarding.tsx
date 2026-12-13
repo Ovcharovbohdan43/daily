@@ -1,8 +1,10 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Slides } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { markOnboarded } from '@/features/onboarding/state';
 import { parseQuickInput } from '@/features/quick-add/parse';
@@ -25,18 +27,21 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const lang = useLang();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  /** Height of one page, measured: each slide gets it explicitly, so the picture has room to shrink into. */
+  const [pageH, setPageH] = useState(0);
   const scroller = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);
   const [granted, setGranted] = useState(false);
 
-  const slides: { icon: IconName; title: string; body: string; demo?: 'parse' | 'bell' | 'swipe' }[] = [
-    { icon: 'mic.fill', title: t.onboarding.s1Title, body: t.onboarding.s1Body, demo: 'parse' },
-    { icon: 'bell.fill', title: t.onboarding.s2Title, body: t.onboarding.s2Body, demo: 'bell' },
-    { icon: 'hand.draw.fill', title: t.onboarding.s3Title, body: t.onboarding.s3Body, demo: 'swipe' },
-    { icon: 'bell.badge.fill', title: t.onboarding.s4Title, body: t.onboarding.s4Body },
+  const slides: { title: string; body: string; demo?: 'parse' | 'bell' | 'swipe' }[] = [
+    { title: t.onboarding.s1Title, body: t.onboarding.s1Body, demo: 'parse' },
+    { title: t.onboarding.s2Title, body: t.onboarding.s2Body, demo: 'bell' },
+    { title: t.onboarding.s3Title, body: t.onboarding.s3Body, demo: 'swipe' },
+    { title: t.onboarding.s4Title, body: t.onboarding.s4Body },
   ];
   const last = slides.length - 1;
 
+  /** «Пропустить» jumps to the permission slide: the one choice the user still has to make. */
   const goTo = (i: number) => {
     Haptics.selectionAsync();
     scroller.current?.scrollTo({ x: i * width, animated: true });
@@ -61,7 +66,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => setPage(Math.round(e.nativeEvent.contentOffset.x / width));
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (i !== page) Haptics.selectionAsync();
+    setPage(i);
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background, paddingTop: insets.top + Spacing.sm, paddingBottom: insets.bottom + Spacing.md }]}>
@@ -82,11 +91,15 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         ) : null}
       </View>
 
-      <ScrollView ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onScroll} style={styles.flex}>
+      <ScrollView ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onScroll}
+        onLayout={(e) => setPageH(e.nativeEvent.layout.height)}
+        style={styles.flex}>
         {slides.map((s, i) => (
-          <View key={i} style={[styles.slide, { width }]}>
-            <View style={[styles.badge, { backgroundColor: theme.accent }]}>
-              <Icon name={i === last && granted ? 'checkmark' : s.icon} size={44} color="accentText" />
+          <View key={i} style={[styles.slide, { width, height: pageH || undefined }]}>
+            {/* The picture takes whatever height the text and demo leave, so it shrinks on small
+                screens instead of being pushed above the page and clipped. */}
+            <View style={styles.art}>
+              <Image source={Slides.onboarding[i]} style={styles.artImage} contentFit="contain" transition={0} />
             </View>
             <AppText variant="largeTitle" style={styles.center}>
               {i === last && granted ? t.onboarding.granted : s.title}
@@ -105,21 +118,19 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         ))}
       </View>
 
-      <View style={styles.actions}>
-        <Pressable
-          onPress={page < last ? () => goTo(page + 1) : allow}
-          style={({ pressed }) => [styles.primary, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}>
-          <AppText variant="bodyStrong" color="accentText">
-            {page < last ? t.onboarding.next : t.onboarding.allow}
-          </AppText>
-        </Pressable>
-        {page === last ? (
+      {/* Slides are swiped; buttons appear only for the permission choice on the last one.
+          The block keeps its height, so the dots don't jump. */}
+      <View style={styles.actions} pointerEvents={page === last ? 'auto' : 'none'}>
+        <View style={[styles.actionsInner, { opacity: page === last ? 1 : 0 }]}>
+          <Pressable onPress={allow} style={({ pressed }) => [styles.primary, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}>
+            <AppText variant="bodyStrong" color="accentText">
+              {t.onboarding.allow}
+            </AppText>
+          </Pressable>
           <Pressable onPress={finish} hitSlop={10} style={styles.secondary}>
             <AppText color="textSecondary">{t.onboarding.later}</AppText>
           </Pressable>
-        ) : (
-          <View style={styles.secondary} />
-        )}
+        </View>
       </View>
     </View>
   );
@@ -201,8 +212,9 @@ const styles = StyleSheet.create({
   langs: { flexDirection: 'row', borderRadius: Radius.sm, padding: 2 },
   lang: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.sm - 2 },
   bold: { fontWeight: '600' },
-  slide: { paddingHorizontal: Spacing.xl, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
-  badge: { width: 96, height: 96, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md },
+  slide: { paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
+  art: { flexGrow: 0, flexShrink: 1, flexBasis: 220, minHeight: 96, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  artImage: { width: '100%', height: '100%', maxWidth: 240 },
   center: { textAlign: 'center' },
   body: { maxWidth: 340 },
   card: { alignSelf: 'stretch', borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.sm, marginTop: Spacing.lg },
@@ -213,7 +225,8 @@ const styles = StyleSheet.create({
   swipeRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.lg, borderRadius: Radius.md },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: Spacing.lg },
   dot: { height: 8, borderRadius: 4 },
-  actions: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
+  actions: { paddingHorizontal: Spacing.lg },
+  actionsInner: { gap: Spacing.sm },
   primary: { height: 54, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },
   secondary: { height: 36, alignItems: 'center', justifyContent: 'center' },
 });

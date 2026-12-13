@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { on } from '@/lib/events';
+import { on, type AppEvent } from '@/lib/events';
 
 /**
  * Runs `loader`, then re-runs it whenever tasks change or the app returns to foreground
  * (so «Сегодня» rolls over at midnight and reflects actions taken from notifications).
  * Pass a stable loader (wrap in useCallback with its inputs as deps).
+ * `event` picks which data change re-runs it (the memory screen listens to «memory:changed»).
  */
-export function useLiveQuery<T>(loader: () => Promise<T>): T | undefined {
+export function useLiveQuery<T>(loader: () => Promise<T>, event: AppEvent = 'tasks:changed'): T | undefined {
   const [data, setData] = useState<T>();
 
   useEffect(() => {
@@ -19,14 +20,14 @@ export function useLiveQuery<T>(loader: () => Promise<T>): T | undefined {
         .catch((e) => console.warn('[useLiveQuery]', e));
     };
     reload();
-    const off = on('tasks:changed', reload);
+    const off = on(event, reload);
     const sub = AppState.addEventListener('change', (s) => s === 'active' && reload());
     return () => {
       alive = false;
       off();
       sub.remove();
     };
-  }, [loader]);
+  }, [loader, event]);
 
   return data;
 }

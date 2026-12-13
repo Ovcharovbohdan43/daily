@@ -1,6 +1,7 @@
-import { ActionSheetIOS, Alert } from 'react-native';
+import { Alert } from 'react-native';
 
 import { tr } from '@/i18n';
+import { showActionSheet } from '@/lib/action-sheet';
 
 import { listTemplates, type Template } from './repository';
 
@@ -12,7 +13,7 @@ export async function pickTemplate(): Promise<Template | null> {
     return null;
   }
   return new Promise((resolve) => {
-    ActionSheetIOS.showActionSheetWithOptions(
+    showActionSheet(
       {
         title: tr().checklist.pickTitle,
         options: [...templates.map((t) => `${t.name} · ${t.items.length}`), tr().common.cancel],

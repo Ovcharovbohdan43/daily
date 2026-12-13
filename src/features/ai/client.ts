@@ -13,7 +13,18 @@ import { buildContext, toDrafts, type DraftTask } from './drafts';
 const URL_ = process.env.EXPO_PUBLIC_AI_URL ?? '';
 const TIMEOUT_MS = 60_000;
 
-export type AiErrorCode = 'not_configured' | 'offline' | 'unauthorized' | 'signin_required' | 'failed';
+/**
+ * daily_limit: today's abuse cap (Pro) or an old server; free_limit: the free plan's daily parses are
+ * used up (offer Pro); monthly_limit: Pro's credits for the month are used up (offer a pack).
+ */
+export type AiErrorCode = 'not_configured' | 'offline' | 'unauthorized' | 'signin_required' | 'daily_limit' | 'free_limit' | 'monthly_limit' | 'failed';
+
+/** The server's limit answers as error codes; null when it was not a limit. */
+function limitCode(data: { error?: string; offer?: string }): AiErrorCode | null {
+  if (data.error === 'monthly_limit') return 'monthly_limit';
+  if (data.error === 'daily_limit') return data.offer === 'pro' ? 'free_limit' : 'daily_limit';
+  return null;
+}
 
 export class AiError extends Error {
   constructor(
@@ -70,7 +81,7 @@ export async function parseWithAi(
     clearTimeout(timer);
   }
 
-  let data: { transcript?: string; tasks?: unknown; error?: string } = {};
+  let data: { transcript?: string; tasks?: unknown; error?: string; offer?: string } = {};
   try {
     data = await res.json();
   } catch {
@@ -78,8 +89,52 @@ export async function parseWithAi(
   }
   const transcript = typeof data.transcript === 'string' ? data.transcript : (input.text ?? '');
   if (res.status === 401) throw new AiError('signin_required');
+  const limit = limitCode(data);
+  if (limit) throw new AiError(limit, transcript);
   if (!res.ok) throw new AiError('failed', transcript, `HTTP ${res.status} ${data.error ?? ''}`.trim());
   const drafts = toDrafts(data.tasks, lists.map((l) => l.id));
   const fallback = defaultList && defaultList !== 'inbox' && lists.some((l) => l.id === defaultList) ? defaultList : null;
   return { transcript, drafts: fallback ? drafts.map((d) => (d.list === 'inbox' ? { ...d, list: fallback } : d)) : drafts };
+}
+
+/**
+ * Speech to text only (voice input in the assistant chat): the same `parse-tasks` function with
+ * mode=transcribe, so no task extraction runs. Returns the recognised text, possibly empty.
+ */
+export async function transcribeAudio(audioUri: string): Promise<string> {
+  if (!aiConfigured()) throw new AiError('not_configured');
+  const token = await accessToken();
+  if (!token) throw new AiError('signin_required');
+  const lists = await listLists().catch(() => []);
+  const form = new FormData();
+  // The list names help recognition of the user's own words.
+  form.append('context', JSON.stringify(buildContext(Date.now(), lists.map((l) => ({ id: l.id, name: l.name })))));
+  form.append('mode', 'transcribe');
+  const file = new File(audioUri);
+  if (!file.exists) throw new AiError('failed', '', 'recording file is missing');
+  form.append('audio', file as unknown as Blob);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(URL_, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: controller.signal });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const offline = controller.signal.aborted || /network|internet|offline|connection|timed? ?out|host/i.test(message);
+    throw new AiError(offline ? 'offline' : 'failed', '', message);
+  } finally {
+    clearTimeout(timer);
+  }
+  let data: { transcript?: string; error?: string; offer?: string } = {};
+  try {
+    data = await res.json();
+  } catch {
+    // non-JSON error page
+  }
+  if (res.status === 401) throw new AiError('signin_required');
+  const limit = limitCode(data);
+  if (limit) throw new AiError(limit);
+  if (!res.ok) throw new AiError('failed', '', `HTTP ${res.status} ${data.error ?? ''}`.trim());
+  return typeof data.transcript === 'string' ? data.transcript.trim() : '';
 }

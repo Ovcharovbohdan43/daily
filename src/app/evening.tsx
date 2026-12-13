@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -8,8 +9,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components/app-text';
 import { DateTimeSheet } from '@/components/date-time-sheet';
 import { Icon } from '@/components/icon';
+import { RITUAL_SCENE_RATIO, RitualScene } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { doneToday } from '@/features/stats/repository';
+import { confirmFreeTime, confirmMove } from '@/features/tasks/ask';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
 import {
   completeTask,
@@ -68,9 +71,7 @@ export default function EveningScreen() {
     <View style={[styles.root, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 150 }]}>
         <View style={styles.top}>
-          <View style={[styles.moon, { backgroundColor: '#5B5BD6' }]}>
-            <Icon name="moon.stars.fill" size={28} color="accentText" />
-          </View>
+          <Image source={RitualScene.evening} style={[styles.hero, { aspectRatio: RITUAL_SCENE_RATIO.evening }]} contentFit="contain" transition={0} />
           <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.close, { backgroundColor: theme.surfaceMuted }]} accessibilityLabel={t.common.close}>
             <Icon name="xmark" size={14} color="textSecondary" />
           </Pressable>
@@ -78,9 +79,6 @@ export default function EveningScreen() {
 
         {cleared ? (
           <Animated.View entering={FadeInDown.springify()} style={styles.cleared}>
-            <View style={[styles.clearedIcon, { backgroundColor: theme.success }]}>
-              <Icon name="checkmark" size={34} color="accentText" />
-            </View>
             <AppText variant="largeTitle" style={styles.center}>
               {t.rituals.evening.clearTitle}
             </AppText>
@@ -119,7 +117,7 @@ export default function EveningScreen() {
                     icon="sunrise.fill"
                     label={t.rituals.evening.tomorrow}
                     primary
-                    onPress={() => act([task], tr().rituals.evening.moved(tomorrowLabel(task)), () => moveTasks([task], 'tomorrow'))}
+                    onPress={async () => (await confirmMove([task], 'tomorrow')) && act([task], tr().rituals.evening.moved(tomorrowLabel(task)), () => moveTasks([task], 'tomorrow'))}
                   />
                   <Action icon="calendar" label={t.rituals.evening.pickDay} onPress={() => setPicking(task)} />
                   <Action
@@ -175,7 +173,8 @@ export default function EveningScreen() {
             </Pressable>
             <Pressable
               disabled={list.length === 0}
-              onPress={() => {
+              onPress={async () => {
+                if (!(await confirmMove(list, 'tomorrow'))) return;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 act(list, tr().rituals.evening.allMoved(list.length), () => moveTasks(list, 'tomorrow'));
               }}
@@ -193,10 +192,11 @@ export default function EveningScreen() {
         visible={picking != null}
         initial={picking?.remindAt ? atTime(addDays(now, 1), new Date(picking.remindAt).getHours(), new Date(picking.remindAt).getMinutes()).getTime() : atTime(addDays(now, 1), 9).getTime()}
         onCancel={() => setPicking(null)}
-        onConfirm={(ts) => {
+        onConfirm={async (ts) => {
           const task = picking;
           setPicking(null);
-          if (task) act([task], tr().rituals.evening.moved(formatWhen(ts)), () => rescheduleTask(task, ts));
+          if (!task || !(await confirmFreeTime(ts, task.id))) return;
+          act([task], tr().rituals.evening.moved(formatWhen(ts)), () => rescheduleTask(task, ts));
         }}
       />
     </View>
@@ -235,9 +235,9 @@ function Action({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xl, gap: Spacing.sm },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Spacing.sm },
-  moon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  top: { alignItems: 'center', marginBottom: Spacing.sm },
+  hero: { height: 170 },
+  close: { position: 'absolute', top: 0, right: 0, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   subtitle: { marginBottom: Spacing.md },
   card: { borderRadius: Radius.lg, padding: Spacing.md, gap: Spacing.sm },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -248,8 +248,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bold: { fontWeight: '700' },
   center: { textAlign: 'center' },
-  cleared: { alignItems: 'center', gap: Spacing.sm, paddingTop: Spacing.xxl * 2 },
-  clearedIcon: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md },
+  cleared: { alignItems: 'center', gap: Spacing.sm, paddingTop: Spacing.lg },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, gap: Spacing.sm },
   footerRow: { flexDirection: 'row', gap: Spacing.sm },
   undo: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.md, paddingVertical: 10, borderRadius: Radius.md },

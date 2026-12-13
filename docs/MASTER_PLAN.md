@@ -1,6 +1,6 @@
 # Мастер-план: рабочий ежедневник для iOS
 
-Рабочее название: **Daily Planner** (поменяем позже).
+Название: **Daily** (ассистент внутри приложения: Дейли).
 Стек: Expo SDK 58 · React Native · TypeScript · Expo Router · expo-sqlite · expo-notifications.
 Тестирование: Expo Go на iPhone (`npx expo start` → QR-код камерой iPhone).
 

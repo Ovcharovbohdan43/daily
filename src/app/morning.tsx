@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -9,8 +10,10 @@ import { AppText } from '@/components/app-text';
 import { DateTimeSheet } from '@/components/date-time-sheet';
 import { Icon } from '@/components/icon';
 import { KeyboardBar } from '@/components/keyboard-bar';
+import { RITUAL_SCENE_RATIO, RitualScene } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { parseQuickInput } from '@/features/quick-add/parse';
+import { confirmFreeTime, confirmMove } from '@/features/tasks/ask';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
 import { completeTask, createTask, deleteTask, listToday, moveTasks, rescheduleTask, updateTask } from '@/features/tasks/repository';
 import type { Task } from '@/features/tasks/types';
@@ -47,16 +50,18 @@ export default function MorningScreen() {
     if (!text) return;
     const p = parseQuickInput(text);
     await createTask({
-      title: p.remindAt != null || p.important ? p.title : text,
+      title: p.title,
       remindAt: p.remindAt,
       repeatRule: p.remindAt != null ? p.repeatRule : 'none',
       priority: p.important ? 1 : 0,
+      preRemindMin: p.preRemindMin,
     });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setDraft('');
   };
 
   const setTime = async (task: Task, at: number) => {
+    if (!(await confirmFreeTime(at, task.id))) return;
     Haptics.selectionAsync();
     if (task.remindAt != null && task.remindAt < startToday) await rescheduleTask(task, at);
     else await updateTask(task.id, { remindAt: at });
@@ -70,9 +75,7 @@ export default function MorningScreen() {
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets>
         <View style={styles.top}>
-          <View style={[styles.sun, { backgroundColor: theme.warning }]}>
-            <Icon name="sun.horizon.fill" size={30} color="accentText" />
-          </View>
+          <Image source={RitualScene.morning} style={[styles.hero, { aspectRatio: RITUAL_SCENE_RATIO.morning }]} contentFit="contain" transition={0} />
           <Pressable onPress={() => router.back()} hitSlop={12} style={[styles.close, { backgroundColor: theme.surfaceMuted }]} accessibilityLabel={t.common.close}>
             <Icon name="xmark" size={14} color="textSecondary" />
           </Pressable>
@@ -102,7 +105,8 @@ export default function MorningScreen() {
             danger
             action={{
               label: t.rituals.morning.allToday,
-              onPress: () => {
+              onPress: async () => {
+                if (!(await confirmMove(overdue, 'today'))) return;
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 moveTasks(overdue, 'today');
               },
@@ -299,9 +303,9 @@ function PlanRow({ task, now, onPickTime }: { task: Task; now: number; onPickTim
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.xl, gap: Spacing.xs },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Spacing.md },
-  sun: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  top: { alignItems: 'center', marginBottom: Spacing.md },
+  hero: { height: 180 },
+  close: { position: 'absolute', top: 0, right: 0, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.md },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: Radius.pill },
   pillText: { fontWeight: '600' },

@@ -2,23 +2,17 @@ import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, 
 import * as Haptics from 'expo-haptics';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { ActivityIndicator, Alert, Keyboard, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { FadeIn, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DAILY } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
+import { VoiceOrb } from './voice-orb';
 
 const OPTIONS: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
 const BARS = 36;
@@ -37,7 +31,7 @@ function toLevel(db: number | undefined): number {
 
 /**
  * Microphone row on the add screen. While recording, a full-screen overlay shows a big
- * microphone whose rings and waveform follow your voice, a timer and a quiet-room hint;
+ * liquid orb and a waveform that follow your voice, a timer and a quiet-room hint;
  * after «Готово» it turns into the «Разбираю...» state until the parent finishes.
  */
 export interface VoiceCaptureHandle {
@@ -50,10 +44,24 @@ export function VoiceCapture({
   beforeStart,
   autoStart,
   centered,
+  compact,
+  noHint,
+  onCancelProcessing,
+  label,
+  processingHint,
   ref,
 }: {
-  /** Big round button in the middle with the hint under it (bottom of the add screen). */
+  /** Small round button only, no hint (the assistant chat's input bar). */
+  compact?: boolean;
+  /** Button label for screen readers and the line under «Готово» while processing, when not about tasks. */
+  label?: string;
+  processingHint?: string;
+  /** Big round button in the middle with the hint under it. */
   centered?: boolean;
+  /** Just the button, without the hint text (the add screen, next to Daily). */
+  noHint?: boolean;
+  /** Shows «Отменить» while the parent processes the recording; it must drop the late result. */
+  onCancelProcessing?: () => void;
   busy: boolean;
   onRecorded: (uri: string) => void;
   /** Return false to cancel (e.g. sign-in needed first). */
@@ -151,33 +159,38 @@ export function VoiceCapture({
 
   return (
     <>
-      <View style={centered ? styles.column : styles.row}>
+      <View style={compact ? undefined : centered ? styles.column : styles.row}>
         <Pressable
           onPress={start}
           disabled={busy || starting || recording}
           accessibilityRole="button"
-          accessibilityLabel={t.ai.micHint}
+          accessibilityLabel={label ?? t.ai.micHint}
           style={({ pressed }) => [
             styles.button,
             centered && styles.buttonBig,
+            compact && styles.buttonSmall,
             { backgroundColor: theme.accent, opacity: pressed ? 0.75 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] },
           ]}>
-          <Icon name="mic.fill" size={centered ? 28 : 24} color="accentText" />
+          <Icon name="mic.fill" size={compact ? 16 : centered ? 28 : 24} color="accentText" />
         </Pressable>
-        <AppText variant="caption" color="textSecondary" style={centered ? styles.centerHint : styles.flex}>
-          {t.ai.micHint}
-        </AppText>
+        {compact || noHint ? null : (
+          <AppText variant="caption" color="textSecondary" style={centered ? styles.centerHint : styles.flex}>
+            {t.ai.micHint}
+          </AppText>
+        )}
       </View>
 
       <Modal visible={recording || busy} transparent animationType="fade" statusBarTranslucent>
         <Overlay
           processing={!recording}
+          processingHint={processingHint}
           level={level}
           levels={levels}
           time={time}
           quiet={recording && quietFor > QUIET_MS}
           onDone={() => finish(true)}
           onCancel={() => finish(false)}
+          onCancelProcessing={onCancelProcessing}
         />
       </Modal>
     </>
@@ -186,53 +199,31 @@ export function VoiceCapture({
 
 function Overlay({
   processing,
+  processingHint,
   level,
   levels,
   time,
   quiet,
   onDone,
   onCancel,
+  onCancelProcessing,
 }: {
   processing: boolean;
+  processingHint?: string;
   level: ReturnType<typeof useSharedValue<number>>;
   levels: number[];
   time: string;
   quiet: boolean;
   onDone: () => void;
   onCancel: () => void;
+  onCancelProcessing?: () => void;
 }) {
   const theme = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
 
-  // Slow «breathing» so the mic looks alive even in silence; during processing it becomes a calm pulse.
-  const breath = useSharedValue(0);
-  const appear = useSharedValue(0);
-  useEffect(() => {
-    appear.value = withSpring(1, { damping: 13, stiffness: 140 });
-    breath.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.inOut(Easing.sin) }), -1, true);
-    return () => {
-      cancelAnimation(breath);
-    };
-  }, [appear, breath]);
-
-  const micStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: appear.value * (1 + level.value * 0.12 + breath.value * 0.03) }],
-  }));
-  const ring1 = useAnimatedStyle(() => ({
-    opacity: 0.28 + level.value * 0.3,
-    transform: [{ scale: 1.25 + level.value * 0.55 + breath.value * 0.06 }],
-  }));
-  const ring2 = useAnimatedStyle(() => ({
-    opacity: 0.14 + level.value * 0.22,
-    transform: [{ scale: 1.55 + level.value * 0.95 + breath.value * 0.1 }],
-  }));
-  const ring3 = useAnimatedStyle(() => ({
-    opacity: 0.07 + level.value * 0.14,
-    transform: [{ scale: 1.9 + level.value * 1.35 + breath.value * 0.14 }],
-  }));
-
-  const color = processing ? theme.accent : theme.danger;
+  // Daily's pink, like the orb.
+  const color = DAILY.pink;
 
   return (
     <View style={[styles.overlay, { backgroundColor: theme.background, paddingTop: insets.top + Spacing.xl, paddingBottom: insets.bottom + Spacing.lg }]}>
@@ -241,37 +232,48 @@ function Overlay({
           {processing ? t.ai.processing : time}
         </AppText>
         <AppText color={quiet ? 'danger' : 'textSecondary'} style={styles.center}>
-          {processing ? t.ai.processingHint : quiet ? t.ai.quiet : t.ai.listening}
+          {processing ? (processingHint ?? t.ai.processingHint) : quiet ? t.ai.quiet : t.ai.listening}
         </AppText>
       </View>
 
-      <View style={styles.stage}>
-        <Animated.View style={[styles.ring, { backgroundColor: color }, ring3]} />
-        <Animated.View style={[styles.ring, { backgroundColor: color }, ring2]} />
-        <Animated.View style={[styles.ring, { backgroundColor: color }, ring1]} />
-        <Animated.View style={[styles.mic, { backgroundColor: color }, micStyle]}>
-          {processing ? <ActivityIndicator size="large" color="#fff" /> : <Icon name="mic.fill" size={52} color="accentText" />}
-        </Animated.View>
-      </View>
+      <VoiceOrb level={level} size={ORB} processing={processing}>
+        {processing ? (
+          <Animated.View entering={FadeIn.duration(300)}>
+            <ActivityIndicator size="large" color="#fff" />
+          </Animated.View>
+        ) : (
+          <Icon name="mic.fill" size={46} color="accentText" />
+        )}
+      </VoiceOrb>
 
+      {/* Mirrored around a centre line, fading in from the left: the newest sound is on the right. */}
       <View style={styles.wave}>
-        {levels.map((l, i) => (
-          <View
-            key={i}
-            style={[
-              styles.bar,
-              {
-                height: 4 + (processing ? 0 : l) * 52,
-                backgroundColor: processing ? theme.border : color,
-                opacity: processing ? 0.6 : 0.35 + (i / levels.length) * 0.65,
-              },
-            ]}
-          />
-        ))}
+        {levels.map((l, i) => {
+          const fresh = i / (levels.length - 1);
+          return (
+            <View
+              key={i}
+              style={[
+                styles.bar,
+                {
+                  height: 4 + (processing ? 0 : l) * 48 * (0.5 + 0.5 * Math.sin(fresh * Math.PI * 0.5 + 0.6)),
+                  backgroundColor: processing ? theme.border : fresh > 0.5 ? DAILY.pink : DAILY.gold,
+                  opacity: processing ? 0.5 : 0.15 + fresh * 0.85,
+                },
+              ]}
+            />
+          );
+        })}
       </View>
 
       {processing ? (
-        <View style={styles.actions} />
+        <View style={styles.actions}>
+          {onCancelProcessing ? (
+            <Pressable onPress={onCancelProcessing} hitSlop={10} style={styles.cancel}>
+              <AppText color="textSecondary">{t.common.cancel}</AppText>
+            </Pressable>
+          ) : null}
+        </View>
       ) : (
         <View style={styles.actions}>
           <Pressable onPress={onDone} style={({ pressed }) => [styles.done, { backgroundColor: color, opacity: pressed ? 0.8 : 1 }]}>
@@ -289,7 +291,7 @@ function Overlay({
   );
 }
 
-const MIC = 132;
+const ORB = 300;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg },
@@ -297,14 +299,12 @@ const styles = StyleSheet.create({
   buttonBig: { width: 68, height: 68, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   centerHint: { textAlign: 'center' },
   button: { width: 56, height: 56, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center' },
+  buttonSmall: { width: 36, height: 36, marginBottom: 2 },
   flex: { flex: 1 },
   overlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center' },
   top: { gap: Spacing.sm, paddingHorizontal: Spacing.xl, alignItems: 'center' },
   center: { textAlign: 'center' },
-  stage: { width: MIC * 3, height: MIC * 3, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', width: MIC, height: MIC, borderRadius: MIC / 2 },
-  mic: { width: MIC, height: MIC, borderRadius: MIC / 2, alignItems: 'center', justifyContent: 'center' },
-  wave: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 60 },
+  wave: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 60 },
   bar: { width: 4, borderRadius: 2 },
   actions: { alignSelf: 'stretch', paddingHorizontal: Spacing.lg, gap: Spacing.sm, minHeight: 100 },
   done: { height: 56, borderRadius: Radius.lg, flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', justifyContent: 'center' },

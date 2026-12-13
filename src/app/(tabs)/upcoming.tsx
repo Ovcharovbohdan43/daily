@@ -1,16 +1,16 @@
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import { Icon } from '@/components/icon';
 import { EmptyState } from '@/components/empty-state';
 import { AddButton } from '@/components/fab';
 import { listStyles, Screen } from '@/components/screen';
 import { SearchBar } from '@/components/search-bar';
 import { SearchResults } from '@/components/search-results';
 import { SettingsButton } from '@/components/settings-button';
-import { Stagger } from '@/components/stagger';
+import { Stagger, useIntro } from '@/components/stagger';
 import { SwipeableTaskRow } from '@/components/swipeable-task-row';
 import { Radius, Spacing } from '@/constants/theme';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
@@ -21,7 +21,6 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { addDays, endOfDay, formatDayHeader, startOfDay } from '@/lib/dates';
 
-const STRIP_DAYS = 21;
 /** Beyond this many days the list groups by month instead of by day. */
 const DAILY_DAYS = 14;
 
@@ -30,26 +29,34 @@ export default function UpcomingScreen() {
   const t = useT();
   const now = useNow();
   const [selected, setSelected] = useState<number | null>(null);
+  /** Month shown in the day strip: 0 = this month, 1 = next one, and so on, without an upper limit. */
+  const [monthOffset, setMonthOffset] = useState(0);
   const [q, setQ] = useState('');
   const searching = q.trim().length > 0;
   const tasks = useLiveQuery(useCallback(() => listAllOpen(), []));
-  // Bumped every time the tab opens: remounts the lists so the cards fill in one by one again.
-  const [run, setRun] = useState(0);
-  useFocusEffect(useCallback(() => setRun((n) => n + 1), []));
+  // Cards fill in one by one only on the first visit after the app starts; later the tab just shows them.
+  const intro = useIntro('upcoming', tasks !== undefined);
 
   const today = startOfDay(now).getTime();
-  const days = useMemo(() => Array.from({ length: STRIP_DAYS }, (_, i) => addDays(today, i).getTime()), [today]);
+  const { monthKey, month, year, sameYear, rangeStart, rangeEnd } = monthRange(now, monthOffset);
+  const days = monthDays(rangeStart, rangeEnd);
+  const monthTitle = sameYear ? t.dates.monthsNom[month] : `${t.dates.monthsNom[month]} ${year}`;
 
-  /** Repeat-aware: every occurrence in the strip range, as display copies with remindAt = occurrence. */
+  const goMonth = (offset: number) => {
+    Haptics.selectionAsync();
+    setSelected(null);
+    setMonthOffset(Math.max(0, offset));
+  };
+
+  /** Repeat-aware: every occurrence in the strip's month, as display copies with remindAt = occurrence. */
   const byDay = useMemo(() => {
     const map = new Map<number, Task[]>();
-    const rangeEnd = addDays(today, STRIP_DAYS).getTime();
     for (const t of tasks ?? []) {
       if (t.remindAt == null) continue;
-      const times =
-        t.repeatRule === 'none' ? [t.remindAt] : occurrencesAfter(t.remindAt, t.repeatRule, today - 1, 400).filter((x) => x < rangeEnd);
+      // A month holds at most a few hundred occurrences even for the densest rules.
+      const times = occurrencesAfter(t.remindAt, t.repeatRule, rangeStart - 1, 400).filter((x) => x < rangeEnd);
       for (const ts of times) {
-        if (ts < today || ts >= rangeEnd) continue;
+        if (ts < rangeStart || ts >= rangeEnd) continue;
         const key = startOfDay(ts).getTime();
         if (!map.has(key)) map.set(key, []);
         map.get(key)!.push(ts === t.remindAt ? t : { ...t, remindAt: ts });
@@ -57,7 +64,16 @@ export default function UpcomingScreen() {
     }
     for (const list of map.values()) list.sort((a, b) => a.remindAt! - b.remindAt!);
     return map;
-  }, [tasks, today]);
+  }, [tasks, rangeStart, rangeEnd]);
+
+  /** Another month picked, no day selected: everything in that month, day by day. */
+  const monthSections = useMemo(
+    () =>
+      [...byDay.entries()]
+        .sort((x, y) => x[0] - y[0])
+        .map(([day, data]) => ({ title: formatDayHeader(day, now), monthly: false, data })),
+    [byDay, now],
+  );
 
   /**
    * Default view: each task once, at its next date, after today. The next two weeks go day by day;
@@ -107,7 +123,44 @@ export default function UpcomingScreen() {
         <SearchResults query={q} now={now} />
       ) : (
         <>
-          <ScrollView key={`strip_${run}`} horizontal showsHorizontalScrollIndicator={false} style={styles.stripScroll} contentContainerStyle={styles.strip}>
+          <View style={styles.monthBar}>
+            <Pressable
+              onPress={() => goMonth(monthOffset - 1)}
+              disabled={monthOffset === 0}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t.upcoming.prevMonth}
+              style={[styles.monthArrow, { opacity: monthOffset === 0 ? 0.3 : 1 }]}>
+              <Icon name="chevron.left" size={16} color="accent" />
+            </Pressable>
+            <Pressable
+              onPress={() => monthOffset !== 0 && goMonth(0)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityHint={monthOffset !== 0 ? t.upcoming.backToToday : undefined}
+              style={styles.monthTitle}>
+              <AppText variant="bodyStrong">{monthTitle}</AppText>
+              {monthOffset !== 0 ? (
+                <AppText variant="caption" color="accent">
+                  {t.upcoming.backToToday}
+                </AppText>
+              ) : null}
+            </Pressable>
+            <Pressable
+              onPress={() => goMonth(monthOffset + 1)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t.upcoming.nextMonth}
+              style={styles.monthArrow}>
+              <Icon name="chevron.right" size={16} color="accent" />
+            </Pressable>
+          </View>
+          <ScrollView
+            key={monthKey}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.stripScroll}
+            contentContainerStyle={styles.strip}>
             {days.map((d, di) => {
               const date = new Date(d);
               const isSel = selected === d;
@@ -115,7 +168,7 @@ export default function UpcomingScreen() {
               const count = byDay.get(d)?.length ?? 0;
               const weekend = date.getDay() === 0 || date.getDay() === 6;
               return (
-                <Stagger key={d} index={di} horizontal>
+                <Stagger key={d} index={di} horizontal active={intro}>
                 <Pressable
                   onPress={() => {
                     Haptics.selectionAsync();
@@ -141,7 +194,7 @@ export default function UpcomingScreen() {
 
           {selected != null ? (
             <FlatList
-              key={`day_${selected}_${run}`}
+              key={`day_${selected}`}
               data={selectedTasks}
               keyExtractor={(t) => `${t.id}_${t.remindAt}`}
               contentContainerStyle={listStyles.content}
@@ -151,32 +204,46 @@ export default function UpcomingScreen() {
                 </AppText>
               }
               renderItem={({ item, index }) => (
-                <Stagger index={index}>
+                <Stagger index={index} active={intro}>
                   <SwipeableTaskRow task={item} now={now} timeOnly />
                 </Stagger>
               )}
-              ListEmptyComponent={<EmptyState icon="sun.max" title={t.upcoming.freeDay} hint={t.upcoming.freeDayHint} />}
+              ListEmptyComponent={<EmptyState image="today" compact title={t.upcoming.freeDay} hint={t.upcoming.freeDayHint} />}
+            />
+          ) : monthOffset !== 0 ? (
+            <SectionList
+              key={`month_${monthKey}`}
+              sections={monthSections}
+              keyExtractor={(t) => `${t.id}_${t.remindAt}`}
+              contentContainerStyle={listStyles.content}
+              stickySectionHeadersEnabled={false}
+              renderSectionHeader={({ section }) => (
+                <AppText variant="section" color="textSecondary" style={listStyles.sectionHeader}>
+                  {section.title}
+                </AppText>
+              )}
+              renderItem={({ item }) => <SwipeableTaskRow task={item} now={now} timeOnly />}
+              ListEmptyComponent={<EmptyState image="upcoming" compact title={t.upcoming.freeMonth(monthTitle)} hint={t.upcoming.freeMonthHint} />}
             />
           ) : (
             <SectionList
-              key={`all_${run}`}
               sections={sections}
               keyExtractor={(t) => t.id}
               contentContainerStyle={listStyles.content}
               stickySectionHeadersEnabled={false}
               renderSectionHeader={({ section }) => (
-                <Stagger index={order.get(section.data[0]?.id) ?? 0}>
+                <Stagger index={order.get(section.data[0]?.id) ?? 0} active={intro}>
                   <AppText variant="section" color="textSecondary" style={listStyles.sectionHeader}>
                     {section.title}
                   </AppText>
                 </Stagger>
               )}
               renderItem={({ item, section }) => (
-                <Stagger index={order.get(item.id) ?? 0}>
+                <Stagger index={order.get(item.id) ?? 0} active={intro}>
                   <SwipeableTaskRow task={item} now={now} timeOnly={!section.monthly} />
                 </Stagger>
               )}
-              ListEmptyComponent={<EmptyState icon="calendar" title={t.upcoming.emptyTitle} hint={t.upcoming.emptyHint} />}
+              ListEmptyComponent={<EmptyState image="upcoming" title={t.upcoming.emptyTitle} hint={t.upcoming.emptyHint} />}
             />
           )}
         </>
@@ -186,7 +253,35 @@ export default function UpcomingScreen() {
   );
 }
 
+/**
+ * The month `offset` months from now. This month starts today (past days are history);
+ * later months cover every day.
+ */
+function monthRange(now: number, offset: number) {
+  const n = new Date(now);
+  const first = new Date(n.getFullYear(), n.getMonth() + offset, 1);
+  const monthKey = first.getTime();
+  return {
+    monthKey,
+    month: first.getMonth(),
+    year: first.getFullYear(),
+    sameYear: first.getFullYear() === n.getFullYear(),
+    rangeStart: offset === 0 ? startOfDay(now).getTime() : monthKey,
+    rangeEnd: new Date(first.getFullYear(), first.getMonth() + 1, 1).getTime(),
+  };
+}
+
+/** Midnight of every day in [start, end). */
+function monthDays(start: number, end: number): number[] {
+  const out: number[] = [];
+  for (let d = start; d < end; d = addDays(d, 1).getTime()) out.push(d);
+  return out;
+}
+
 const styles = StyleSheet.create({
+  monthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.lg, paddingBottom: Spacing.sm },
+  monthArrow: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  monthTitle: { alignItems: 'center' },
   stripScroll: { flexGrow: 0, flexShrink: 0 },
   strip: { gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md, alignItems: 'flex-start' },
   day: { width: 48, paddingVertical: Spacing.sm, alignItems: 'center', borderRadius: Radius.md, gap: 2 },

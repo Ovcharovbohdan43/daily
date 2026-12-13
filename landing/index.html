@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daily: ежедневник с ассистентом</title>
+  <meta name="description" content="Записывайте дела обычными словами, Daily сам поймёт дату, время и повтор и напомнит вовремя. Ассистент Дейли планирует день и помнит важное. Запишитесь в лист ожидания.">
+  <meta name="theme-color" content="#F7487A">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Daily: ежедневник с ассистентом">
+  <meta property="og:description" content="Скажите «позвонить Ивану завтра в 15», и Daily всё поймёт. Запишитесь в лист ожидания.">
+  <meta property="og:image" content="https://dailyplannerai.site/assets/img/og.jpg">
+  <meta property="og:url" content="https://dailyplannerai.site/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/">
+  <link rel="alternate" hreflang="en" href="https://dailyplannerai.site/?lang=en">
+  <link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/">
+  <link rel="preload" as="image" href="assets/img/hero-atlas.webp">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script src="hero-scene.js" defer></script>
+  <script src="scenes.js" defer></script>
+  <script src="parse.js" defer></script>
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Перейти к содержанию</a>
+
+  <header class="nav" id="top">
+    <div class="wrap nav__row">
+      <a class="brand" href="#top" aria-label="Daily">
+        <img src="assets/img/head.webp" alt="" width="36" height="36">
+        <span>Daily</span>
+      </a>
+      <nav class="nav__links" aria-label="Разделы" data-i18n-attr="aria-label:navLabel">
+        <a href="#features" data-i18n="navFeatures">Возможности</a>
+        <a href="#assistant" data-i18n="navAssistant">Ассистент</a>
+        <a href="#plans" data-i18n="navPlans">Тарифы</a>
+        <a href="#faq" data-i18n="navFaq">Вопросы</a>
+      </nav>
+      <div class="nav__end">
+        <button class="lang" type="button" data-lang-toggle aria-label="Switch to English">EN</button>
+        <a class="btn btn--small" href="#join" data-i18n="navCta">В лист ожидания</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============ HERO ============ -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero__grid">
+      <div class="hero__content">
+        <p class="eyebrow eyebrow--pill"><span data-i18n="heroEyebrow">Скоро в App Store</span></p>
+        <h1 id="hero-title" data-i18n="heroTitle">Ежедневник, который понимает <em>с&nbsp;полуслова</em></h1>
+        <p class="hero__lead" data-i18n="heroLead">Скажите «позвонить Ивану завтра в&nbsp;15», и&nbsp;Daily сам разберёт дату, время и&nbsp;повтор. А&nbsp;потом напомнит, хоть через год.</p>
+        <form class="join" data-waitlist="hero" novalidate>
+          <div class="join__row">
+            <label class="sr" for="hero-email" data-i18n="emailLabel">Ваша почта</label>
+            <input id="hero-email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" data-i18n-attr="placeholder:emailPlaceholder">
+            <button class="btn" type="submit"><span data-i18n="joinCta">Хочу первым</span></button>
+          </div>
+          <fieldset class="join__platform">
+            <legend class="sr" data-i18n="platformLabel">Телефон</legend>
+            <label><input type="radio" name="platform" value="ios" checked> iPhone</label>
+            <label><input type="radio" name="platform" value="android"> Android</label>
+          </fieldset>
+          <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+          <p class="join__note" data-i18n="joinNote">Одно письмо в день запуска, без спама и с отпиской в один клик. Нажимая кнопку, вы соглашаетесь с <a href="privacy.html">политикой конфиденциальности</a>.</p>
+          <p class="join__count" data-count hidden></p>
+          <p class="join__status" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+      <div class="hero__art">
+        <!-- The illustration, played as a short scene (main.js + hero-scene.js) that ends on this exact picture.
+             The still is what shows without JS, with reduced motion, or if the layers fail to load. -->
+        <div class="hero__scene" data-hero-scene>
+          <img class="hero__still" src="assets/img/hero-dog.webp" alt="Дейли, щенок-талисман Daily, с письмом в лапе" data-i18n-attr="alt:heroAlt" width="739" height="654" fetchpriority="high">
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <!-- ============ DEMO ============ -->
+    <section class="demo wrap" aria-labelledby="demo-title">
+      <div class="demo__text">
+        <p class="eyebrow" data-i18n="demoEyebrow">Как это работает</p>
+        <h2 id="demo-title" data-i18n="demoTitle">Пишите, как говорите</h2>
+        <p data-i18n="demoBody">Никаких форм и выпадающих списков. Напишите или надиктуйте задачу одной фразой, а время, дату, список и повтор Daily найдёт в ней сам.</p>
+        <ol class="steps">
+          <li><b data-i18n="step1T">Скажите или напишите</b><span data-i18n="step1B">«Каждый понедельник в 9 планёрка #работа»</span></li>
+          <li><b data-i18n="step2T">Daily разберёт фразу</b><span data-i18n="step2B">Повтор, время и список уже на месте</span></li>
+          <li><b data-i18n="step3T">И напомнит вовремя</b><span data-i18n="step3B">Можно заранее: за час, за день, за неделю</span></li>
+        </ol>
+      </div>
+      <div class="phone">
+        <div class="phone__screen">
+          <div class="phone__title" data-i18n="phoneTitle">Новая задача</div>
+          <p class="phone__hint" data-phone-hint hidden><span aria-hidden="true">✎</span> <span data-i18n="phoneHint">Нажмите на поле и напишите свою задачу</span></p>
+          <div class="phone__input" data-phone-input><span class="typed" data-typed data-i18n-attr="aria-label:phoneInputLabel" aria-label="Напишите задачу">позвонить Ивану завтра в 15 #работа</span><span class="caret" aria-hidden="true"></span></div>
+          <div class="phone__chips" data-chips>
+            <span class="chip chip--accent" data-chip="0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg><span data-i18n="chipWhen">Завтра, 15:00</span></span>
+            <span class="chip" data-chip="1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg><span data-i18n="chipList">Работа</span></span>
+            <span class="chip" data-chip="2"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-i18n="chipPre">За 15 минут</span></span>
+          </div>
+          <div class="phone__card" data-chip="3">
+            <span class="check"></span>
+            <div><b data-i18n="phoneTask">Позвонить Ивану</b><small data-i18n="chipWhen">Завтра, 15:00</small></div>
+          </div>
+        </div>
+        <img class="phone__dog" aria-hidden="true" src="assets/img/voice.webp" data-scene="voice" alt="" width="560" height="464" loading="lazy">
+      </div>
+    </section>
+
+    <!-- ============ FEATURES ============ -->
+    <section class="features" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <p class="eyebrow center" data-i18n="featEyebrow">Возможности</p>
+        <h2 id="features-title" class="center" data-i18n="featTitle">Всё, чтобы ничего не забыть</h2>
+        <div class="grid">
+          <article class="card">
+            <img src="assets/img/alarm.webp" data-scene="alarm" alt="" width="560" height="549" loading="lazy">
+            <h3 data-i18n="f1T">Напоминания не теряются</h3>
+            <p data-i18n="f1B">Хоть через год. Важное будет повторяться, пока вы его не отметите.</p>
+          </article>
+          <article class="card">
+            <img src="assets/img/swipe.webp" data-scene="swipe" alt="" width="560" height="473" loading="lazy">
+            <h3 data-i18n="f2T">Свайп вместо меню</h3>
+            <p data-i18n="f2B">Вправо, чтобы отметить, влево, чтобы отложить. Любое действие можно отменить.</p>
+          </article>
+          <article class="card">
+            <img src="assets/img/ahead.webp" data-scene="ahead" alt="" width="560" height="592" loading="lazy">
+            <h3 data-i18n="f3T">Видно, что впереди</h3>
+            <p data-i18n="f3B">Листайте календарь на месяцы вперёд. Повторяющиеся дела стоят на своих датах.</p>
+          </article>
+          <article class="card">
+            <img src="assets/img/planner.webp" data-scene="planner" alt="" width="560" height="589" loading="lazy">
+            <h3 data-i18n="f4T">Без накладок</h3>
+            <p data-i18n="f4B">Если на это время уже что-то есть, Daily спросит, точно ли ставить. Даже при переносе просроченного.</p>
+          </article>
+        </div>
+
+        <div class="lists">
+          <div class="lists__text">
+            <h3 data-i18n="listsT">Списки, которые приятно открывать</h3>
+            <p data-i18n="listsB">Работа, личное, покупки. В каждом списке видно ближайшее дело и сколько уже сделано.</p>
+          </div>
+          <ul class="lists__row">
+            <li><img src="assets/img/list-inbox.webp" alt="" width="96" height="96" loading="lazy"><span data-i18n="listInbox">Входящие</span></li>
+            <li><img src="assets/img/list-work.webp" alt="" width="96" height="96" loading="lazy"><span data-i18n="listWork">Работа</span></li>
+            <li><img src="assets/img/list-personal.webp" alt="" width="96" height="96" loading="lazy"><span data-i18n="listPersonal">Личное</span></li>
+            <li><img src="assets/img/list-shopping.webp" alt="" width="96" height="96" loading="lazy"><span data-i18n="listShopping">Покупки</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ASSISTANT ============ -->
+    <section class="assistant" id="assistant" aria-labelledby="assistant-title">
+      <div class="wrap assistant__row">
+        <div class="assistant__text">
+          <p class="eyebrow" data-i18n="asEyebrow">Ассистент Дейли</p>
+          <h2 id="assistant-title" data-i18n="asTitle">Попросите, как попросили бы друга</h2>
+          <p data-i18n="asBody">Дейли знает ваши дела: расскажет, что сегодня, перенесёт встречу, спланирует день. Каждое изменение появляется карточкой с кнопкой «Отменить».</p>
+          <div class="chat" aria-label="Пример диалога" data-i18n-attr="aria-label:chatLabel">
+            <p class="bubble bubble--me" data-i18n="chat1">Что у меня сегодня?</p>
+            <p class="bubble" data-i18n="chat2">Три дела: в 11:00 созвон с командой, в 15:00 позвонить Ивану, вечером купить корм.</p>
+            <p class="bubble bubble--me" data-i18n="chat3">Перенеси звонок Ивану на завтра в 18:00</p>
+            <p class="bubble bubble--card"><span class="tick">✓</span> <span data-i18n="chat4">Позвонить Ивану · завтра, 18:00</span> <u data-i18n="chatUndo">Отменить</u></p>
+          </div>
+        </div>
+        <div class="assistant__art">
+          <img src="assets/img/chat.webp" data-scene="chat" alt="" width="560" height="648" loading="lazy">
+        </div>
+      </div>
+
+      <div class="wrap memory">
+        <img src="assets/img/memory.webp" data-scene="memory" alt="" width="560" height="508" loading="lazy">
+        <div>
+          <h3 data-i18n="memT">Помнит важное</h3>
+          <p data-i18n="memB">Скажите «Запомни: код домофона у мамы 1234», а через месяц просто спросите. Если у факта есть дата, Дейли предложит напоминание.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ RITUALS ============ -->
+    <section class="rituals wrap" aria-labelledby="rituals-title">
+      <h2 id="rituals-title" class="center" data-i18n="ritTitle">Утро начинается с плана, вечер с итогов</h2>
+      <div class="rituals__row">
+        <article class="ritual ritual--morning">
+          <img src="assets/img/morning.webp" data-scene="morning" alt="" width="560" height="570" loading="lazy">
+          <h3 data-i18n="ritMT">План на день</h3>
+          <p data-i18n="ritMB">Утром Daily покажет, что впереди, и поможет разобрать хвосты со вчера.</p>
+        </article>
+        <article class="ritual ritual--evening">
+          <img src="assets/img/evening.webp" data-scene="evening" alt="" width="560" height="492" loading="lazy">
+          <h3 data-i18n="ritET">Спокойный вечер</h3>
+          <p data-i18n="ritEB">Вечером перенесите несделанное на завтра одним нажатием, а в воскресенье посмотрите итоги недели.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============ PLANS ============ -->
+    <section class="plans" id="plans" aria-labelledby="plans-title">
+      <div class="wrap">
+        <p class="eyebrow center" data-i18n="plEyebrow">Тарифы</p>
+        <h2 id="plans-title" class="center" data-i18n="plTitle">Бесплатно для каждого дня</h2>
+        <p class="center muted" data-i18n="plLead">Цены объявим к запуску. Участники листа ожидания узнают первыми.</p>
+        <div class="plans__row">
+          <article class="plan">
+            <img src="assets/img/free.webp" data-scene="free" alt="" width="480" height="436" loading="lazy">
+            <h3>Daily</h3>
+            <p class="plan__price" data-i18n="plFreePrice">Бесплатно</p>
+            <ul>
+              <li data-i18n="plFree1">Задачи, списки и повторы без ограничений</li>
+              <li data-i18n="plFree2">Напоминания заранее и до отметки</li>
+              <li data-i18n="plFree3">Утренний план и вечерние итоги</li>
+              <li data-i18n="plFree4">Ассистент и диктовка с дневным лимитом</li>
+            </ul>
+          </article>
+          <article class="plan plan--pro">
+            <img src="assets/img/pro.webp" data-scene="pro" alt="" width="480" height="487" loading="lazy">
+            <h3>Daily Pro</h3>
+            <p class="plan__price" data-i18n="plProPrice" data-pro-price>Подписка</p>
+            <ul>
+              <li data-i18n="plPro1">Дейли планирует день, переносит и находит задачи по вашей просьбе</li>
+              <li data-i18n="plPro2">Память: Дейли помнит то, что вы попросили запомнить</li>
+              <li data-i18n="plPro3">Диктовка задач без дневного лимита</li>
+              <li data-i18n="plPro4">1000 ИИ-кредитов каждый месяц</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PRIVACY ============ -->
+    <section class="privacy wrap" aria-labelledby="privacy-title">
+      <img src="assets/img/private.webp" data-scene="private" alt="" width="560" height="523" loading="lazy">
+      <div>
+        <h2 id="privacy-title" data-i18n="prT">Ваши дела остаются вашими</h2>
+        <p data-i18n="prB">Задачи хранятся на телефоне. На сервер уходит только то, что нужно ассистенту для ответа, и только когда вы к нему обращаетесь.</p>
+      </div>
+    </section>
+
+    <!-- ============ FAQ ============ -->
+    <section class="faq wrap" id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title" class="center" data-i18n="faqTitle">Вопросы</h2>
+      <details>
+        <summary data-i18n="q1">Когда выйдет Daily?</summary>
+        <p data-i18n="a1">Сначала на iPhone. Дату объявим участникам листа ожидания, письмо придёт в день запуска.</p>
+      </details>
+      <details>
+        <summary data-i18n="q2">А на Android?</summary>
+        <p data-i18n="a2">Работаем над этим. Выберите Android в форме, так мы поймём, сколько вас ждёт.</p>
+      </details>
+      <details>
+        <summary data-i18n="q3">Сколько это стоит?</summary>
+        <p data-i18n="a3">Основное бесплатно. Pro открывает ассистента и диктовку без дневного лимита. Цены будут к запуску.</p>
+      </details>
+      <details>
+        <summary data-i18n="q4">На каких языках?</summary>
+        <p data-i18n="a4">На русском и английском: интерфейс, разбор фраз и ассистент.</p>
+      </details>
+      <details>
+        <summary data-i18n="q5">Что вы сделаете с моей почтой?</summary>
+        <p data-i18n="a5">Напишем, когда Daily выйдет. Больше ничего: почту не передаём и не продаём. Отписаться можно в любой момент.</p>
+      </details>
+    </section>
+
+    <!-- ============ FINAL CTA ============ -->
+    <section class="final" id="join" aria-labelledby="join-title">
+      <div class="wrap final__row">
+        <img class="final__dog" src="assets/img/mail.webp" data-scene="mail" alt="" width="440" height="392" loading="lazy">
+        <div class="final__text">
+          <h2 id="join-title" data-i18n="finalTitle">Дейли уже несёт письмо</h2>
+          <p data-i18n="finalBody">Оставьте почту, и в день запуска оно будет у вас.</p>
+          <form class="join join--light" data-waitlist="footer" novalidate>
+            <div class="join__row">
+              <label class="sr" for="final-email" data-i18n="emailLabel">Ваша почта</label>
+              <input id="final-email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" data-i18n-attr="placeholder:emailPlaceholder">
+              <button class="btn" type="submit"><span data-i18n="joinCta">Хочу первым</span></button>
+            </div>
+            <fieldset class="join__platform">
+              <legend class="sr" data-i18n="platformLabel">Телефон</legend>
+              <label><input type="radio" name="platform" value="ios" checked> iPhone</label>
+              <label><input type="radio" name="platform" value="android"> Android</label>
+            </fieldset>
+            <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+            <p class="join__note" data-i18n="joinNote">Одно письмо в день запуска, без спама и с отпиской в один клик. Нажимая кнопку, вы соглашаетесь с <a href="privacy.html">политикой конфиденциальности</a>.</p>
+            <p class="join__count" data-count hidden></p>
+            <p class="join__status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer__row">
+      <span class="brand brand--small"><img src="assets/img/head.webp" alt="" width="24" height="24"> Daily</span>
+      <nav class="footer__links" aria-label="Документы" data-i18n-attr="aria-label:footerLabel">
+        <a href="privacy.html" data-i18n="footerPrivacy">Конфиденциальность</a>
+        <a href="mailto:hello@dailyplannerai.site">hello@dailyplannerai.site</a>
+      </nav>
+      <span class="muted">© <span data-year>2026</span> Daily</span>
+    </div>
+  </footer>
+</body>
+</html>

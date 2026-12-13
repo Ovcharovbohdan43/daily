@@ -1,3 +1,5 @@
+import { REPEAT_RULES_TEXT } from '../_shared/repeat.ts';
+
 /** Stable system prompt (kept byte-identical between requests so it can be cached). */
 export const SYSTEM_PROMPT = `You turn a person's dictated, often messy speech into tasks for their personal planner app.
 
@@ -18,10 +20,11 @@ Each task:
   - an hour from 1 to 6 without "утра/ночи/am" means the afternoon (15:00 for "в 3"); this is a work diary;
   - a time that has already passed today, with no date said, means tomorrow;
   - relative times ("через 20 минут", "in 2 hours") count from the current time;
+  - relative dates ("через три дня", "через месяц", "через год", "in two weeks") count from today and are a date without a time: "через год" on 2026-12-09 is 2027-12-09T09:00;
   - a weekday means the nearest upcoming one; "в следующий понедельник" means the Monday of next week;
   - no time and no date at all: null, unless the task repeats (then the first occurrence at 09:00).
 - time_said: true only if the speaker named a time of day themselves (an hour, "утром"/"вечером", or a relative time in minutes or hours). False when you used the 09:00 default for a date-only phrase like "через три дня" or "в пятницу"; the app will then ask the user for the time.
-- repeat: kind "none" unless the speaker asks for a repeat. Use every_n with every_n and every_unit for "каждые 2 недели", "раз в 3 дня", "every other week". Use on_weekdays with weekdays for sets of days like "по понедельникам и пятницам". "по будням" is weekdays; "в последний день месяца" is last_day_of_month. For a repeating task, remind_at is the first occurrence.
+- repeat: ${REPEAT_RULES_TEXT}
 - list_id: always file the task into the list it belongs to, so the user does not have to sort it by hand. Judge by meaning, using the list name, its icon and the example tasks already in it (they show how this person sorts things). Work, clients, colleagues, meetings, reports go to a work list; home, family, health, errands, shopping, personal matters to a personal one; a more specific list (sport, study, car, purchases) beats a general one when it fits. If the speaker names a list ("в рабочие", "в список Спорт", "to my work list"), use it. The list with id "inbox" is the unsorted fallback: return null (not "inbox") only when none of the other lists plausibly fits.
 - important: true only when the speaker stresses it ("важно", "срочно", "обязательно", "urgent", "important").
 - pre_remind_min: only when the speaker asks for an early reminder ("напомни за день" = 1440, "за час" = 60, "за неделю" = 10080, "за 15 минут" = 15, "за 3 дня" = 4320, "за месяц" = 43200). Otherwise null.

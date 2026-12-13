@@ -5,11 +5,14 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { ActionSheetHost } from '@/components/action-sheet-host';
 import { LaunchScreen } from '@/components/launch-screen';
 import { Onboarding } from '@/components/onboarding';
+import { PromptHost } from '@/components/prompt-host';
 import { UndoToast } from '@/components/undo-toast';
 import { getMeta, initDatabase, setMeta } from '@/db/client';
 import { startAccount } from '@/features/account/session';
+import { startBilling } from '@/features/account/wallet';
 import { loadAccent } from '@/features/appearance/accent';
 import { isOnboarded } from '@/features/onboarding/state';
 import { tr, useT } from '@/i18n';
@@ -49,6 +52,7 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
         await Promise.all([loadAccent().catch(() => {}), loadLang().catch(() => {}).then(onLang)]);
         setOnboarded(await isOnboarded().catch(() => true));
         startAccount();
+        startBilling();
         setReady(true);
       } catch (e) {
         console.error('[boot] database', e);
@@ -122,8 +126,13 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
           <Stack.Screen name="evening" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="week" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="assistant-intro" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+          <Stack.Screen name="memory" options={{ presentation: 'modal', title: t.memory.title }} />
+          <Stack.Screen name="paywall" options={{ presentation: 'modal', headerShown: false }} />
         </Stack>
         <UndoToast />
+        <ActionSheetHost />
+        <PromptHost />
       </ThemeProvider>
     </GestureHandlerRootView>
   );
