@@ -19,6 +19,10 @@ verify_jwt = false
 # The function checks the user's token itself.
 verify_jwt = false
 
+[functions.waitlist]
+# Public sign-up from the landing page: no user token; the function checks origin, rate and input itself.
+verify_jwt = false
+
 # ---------- Auth e-mails: confirmation and password reset by 6-digit code, sent through Resend ----------
 # Pushed to the project with `npx supabase config push` (only what is declared here changes).
 # RESEND_API_KEY comes from supabase/.env (not committed).
