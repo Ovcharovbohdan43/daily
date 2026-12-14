@@ -96,7 +96,14 @@ Tracking: **No**. Без синхронизации задачи, фото и п
   2. `npx supabase secrets set RESEND_API_KEY=re_...` (тот же ключ, что в `supabase/.env` для писем входа);
      по желанию `SUPPORT_TO` (по умолчанию hello@dailyplannerai.site) и `SUPPORT_FROM`;
   3. `npx supabase functions deploy support`.
-  Письмо приходит с темой `[Daily #НОМЕР] Категория: ...`, кнопка «Ответить» отвечает пользователю.
+  Письмо приходит с темой `[Daily #НОМЕР] Категория: ...`.
+- **Ответы пользователям в стиле Daily**: кнопки в письме-обращении открывают
+  `https://dailyplannerai.site/support-reply.html` с шаблоном под категорию. Там правка текста,
+  предпросмотр и «Отправить пользователю»: письмо уходит через Resend с маскотом и цитатой обращения,
+  ответ пользователя приходит на SUPPORT_TO. Ссылка подписана (HMAC), без неё страница не откроет
+  обращение. Нужно: миграция `20261220130000_support_replies.sql` (`npx supabase db push --remote`),
+  деплой `support`, выкладка лендинга (страница `landing/support-reply.html` + `support-reply.js`).
+  Тексты шаблонов: `supabase/functions/support/templates.ts`, вид письма: `supabase/functions/support/email.ts`.
 
 ## 6. Перед отправкой на ревью
 
