@@ -26,6 +26,8 @@ export interface PlannedFire {
   /** The real due time (differs from fireAt for early reminders). */
   dueAt: number;
   early: boolean;
+  /** Time Sensitive (breaks through Focus): the due-time fire and nags, when the setting is on. */
+  urgent: boolean;
   title: string;
   body: string;
   /** App-icon badge after this fire: tasks overdue by then. */
@@ -72,6 +74,7 @@ export function planFires(
         fireAt: dueAt,
         dueAt,
         early: false,
+        urgent: false,
         badge: 0,
         title: t.priority > 0 ? `${tr().notif.importantPrefix}: ${t.title}` : t.title,
         body,
@@ -95,6 +98,7 @@ export function planFires(
           fireAt,
           dueAt,
           early: true,
+          urgent: false,
           badge: 0,
           title: t.title,
           body,
@@ -126,6 +130,7 @@ export function planFires(
           fireAt,
           dueAt: base,
           early: false,
+          urgent: false,
           badge: 0,
           title,
           body,
@@ -161,6 +166,11 @@ export function planFires(
     }
   }
 
-  for (const f of all) f.id = `${f.id}_${f.badge}`;
+  // The level is part of the id, so switching the setting reschedules what iOS already holds.
+  const urgent = settings.timeSensitive !== false;
+  for (const f of all) {
+    f.urgent = urgent && !f.early;
+    f.id = `${f.id}_${f.badge}${f.urgent ? '_u' : ''}`;
+  }
   return { fires: all.slice(0, WINDOW), digests, overflow: all.length > WINDOW, overdueNow };
 }

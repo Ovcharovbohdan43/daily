@@ -13,6 +13,9 @@ import { UndoToast } from '@/components/undo-toast';
 import { getMeta, initDatabase, setMeta } from '@/db/client';
 import { startAccount } from '@/features/account/session';
 import { startBilling } from '@/features/account/wallet';
+import { startSync } from '@/features/sync/engine';
+import { startWidgets } from '@/features/widgets';
+import { AppIntentsHost } from '@/features/intents/host';
 import { loadAccent } from '@/features/appearance/accent';
 import { isOnboarded } from '@/features/onboarding/state';
 import { tr, useT } from '@/i18n';
@@ -53,6 +56,8 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
         setOnboarded(await isOnboarded().catch(() => true));
         startAccount();
         startBilling();
+        startSync();
+        startWidgets();
         setReady(true);
       } catch (e) {
         console.error('[boot] database', e);
@@ -92,9 +97,14 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
     return (
       <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 80 }}>
         <Text style={{ fontSize: 20, fontWeight: '700', marginBottom: 12 }}>{t.boot.error}</Text>
-        <Text selectable style={{ fontFamily: 'Menlo', fontSize: 12 }}>
-          {bootError}
-        </Text>
+        {/* The stack trace is for development; people get a plain next step instead. */}
+        {__DEV__ ? (
+          <Text selectable style={{ fontFamily: 'Menlo', fontSize: 12 }}>
+            {bootError}
+          </Text>
+        ) : (
+          <Text style={{ fontSize: 16 }}>{t.boot.hint}</Text>
+        )}
       </ScrollView>
     );
   }
@@ -118,6 +128,8 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
           <Stack.Screen name="settings" options={{ presentation: 'modal', title: t.settings.title }} />
           <Stack.Screen name="list/[id]" options={{ title: '', headerBackTitle: t.lists.title }} />
           <Stack.Screen name="list-edit" options={{ presentation: 'modal', headerShown: false }} />
+          <Stack.Screen name="template-edit" options={{ presentation: 'modal', headerShown: false }} />
+          <Stack.Screen name="support" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="stats" options={{ presentation: 'modal', title: t.stats.title }} />
           <Stack.Screen name="journal" options={{ presentation: 'modal', title: t.journal.title }} />
           <Stack.Screen name="account" options={{ presentation: 'modal', title: t.account.title }} />
@@ -130,6 +142,7 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
           <Stack.Screen name="memory" options={{ presentation: 'modal', title: t.memory.title }} />
           <Stack.Screen name="paywall" options={{ presentation: 'modal', headerShown: false }} />
         </Stack>
+        <AppIntentsHost />
         <UndoToast />
         <ActionSheetHost />
         <PromptHost />

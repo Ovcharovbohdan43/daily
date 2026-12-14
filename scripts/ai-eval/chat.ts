@@ -23,6 +23,7 @@ interface CaseTask {
   at?: string;
   notes?: string;
   list?: string;
+  checklist?: { id: string; text: string; done?: boolean }[];
 }
 interface Expect {
   /** Each must be called at least once. */
@@ -39,6 +40,8 @@ interface Expect {
   replyMax?: number;
   /** Tool name (or «a|b») → regex that the JSON of its inputs must match. */
   inputHas?: Record<string, string>;
+  /** Tool name → the least number of times it must be called. */
+  minCalls?: Record<string, number>;
 }
 interface Case {
   name: string;
@@ -78,7 +81,7 @@ function toTask(t: CaseTask): Task {
   return {
     id: t.id, title: t.title, notes: t.notes ?? '', list: t.list ?? 'inbox', remindAt: t.at ? new Date(t.at).getTime() : null,
     repeatRule: 'none', snoozeAt: null, preRemindMin: null, nagMin: null, priority: 0, doneAt: null, createdAt: 0, updatedAt: 0,
-    checklistTotal: 0, checklistDone: 0, attachmentCount: 0, listName: null, listColor: null,
+    checklistTotal: t.checklist?.length ?? 0, checklistDone: t.checklist?.filter((i) => i.done).length ?? 0, attachmentCount: 0, listName: null, listColor: null,
   };
 }
 
@@ -103,7 +106,8 @@ function fakeTools(c: Case) {
         const hay = (t: Task) => `${t.title} ${t.notes}`.toLowerCase();
         let found = q ? tasks.filter((t) => matchesQuery(hay(t), q)) : tasks;
         if (q && !found.length) found = tasks.filter((t) => matchCount(hay(t), q) > 0);
-        return { count: found.length, tasks: found.map((t) => taskView(t, undefined, NOW)) };
+        const items = (id: string) => (c.tasks ?? []).find((x) => x.id === id)?.checklist?.map((i) => ({ id: i.id, text: i.text, done: !!i.done }));
+        return { count: found.length, tasks: found.map((t) => ({ ...taskView(t, undefined, NOW), checklist_items: items(t.id) })) };
       }
       case 'create_task':
         return { created: { id: `new${++n}`, title: input.title, when: input.remind_at ?? null, list_id: input.list_id ?? 'inbox' } };
@@ -142,6 +146,23 @@ function fakeTools(c: Case) {
         else memories[i] = { ...memories[i], text: String(input.text ?? '') };
         return { ok: true };
       }
+      case 'add_checklist':
+      case 'update_checklist': {
+        const t = tasks.find((x) => x.id === input.task_id);
+        return t ? { ok: true, task: taskView(t, undefined, NOW) } : { error: `no task with id ${input.task_id}` };
+      }
+      case 'list_templates':
+        return { count: 1, templates: [{ id: 'tpl_trip', name: 'Командировка', items: ['Билеты', 'Гостиница', 'Документы и паспорт'] }] };
+      case 'create_template':
+        return { created_template: { id: `tpl${++n}`, name: input.name, items: input.items } };
+      case 'create_list':
+        return { created_list: { id: `list${++n}`, name: input.name } };
+      case 'read_journal':
+        return { count: 1, notes: [{ day: '2026-12-07', text: 'Сдал отчёт, вечером бассейн.' }] };
+      case 'write_journal':
+        return { saved: { day: input.day, text: input.text } };
+      case 'done_report':
+        return { total: 7, by_day: { '2026-12-07': 3, '2026-12-08': 4 }, by_list: { work: 5, inbox: 2 }, items: [{ id: 'd1', title: 'Сдать отчёт', done: '2026-12-08T17:10' }] };
       default:
         return { error: `unknown tool ${name}` };
     }
@@ -161,7 +182,7 @@ async function turn(url: string, token: string, messages: Message[]): Promise<{ 
 
 async function run(url: string, token: string, c: Case) {
   const tasks = (c.tasks ?? []).map(toTask);
-  const context = buildChatContext(NOW, LISTS, tasks, 'Europe/Moscow', null, (c.memories ?? []).length).text;
+  const context = buildChatContext(NOW, LISTS, tasks, 'Europe/Moscow', null, (c.memories ?? []).length, null, c.say).text;
   const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: context }, { type: 'text', text: c.say }] }];
   const answer = fakeTools(c);
   const calls: { name: string; input: Record<string, unknown> }[] = [];
@@ -189,6 +210,10 @@ function check(e: Expect, calls: { name: string; input: Record<string, unknown> 
   for (const t of e.tools ?? []) if (!names.includes(t)) errs.push(`did not call ${t}`);
   for (const group of e.toolsAny ?? []) if (!group.some((t) => names.includes(t))) errs.push(`called none of ${group.join('/')}`);
   for (const t of e.toolsNot ?? []) if (names.includes(t)) errs.push(`called ${t}`);
+  for (const [t, min] of Object.entries(e.minCalls ?? {})) {
+    const got = names.filter((x) => x === t).length;
+    if (got < min) errs.push(`called ${t} ${got} times, expected at least ${min}`);
+  }
   if (e.noTools && names.length) errs.push(`called tools: ${names.join(', ')}`);
   if (e.firstTool && names[0] !== e.firstTool) errs.push(`first tool ${names[0] ?? 'none'} != ${e.firstTool}`);
   for (const r of e.replyHas ?? []) if (!new RegExp(r, 'iu').test(reply)) errs.push(`reply lacks /${r}/`);
@@ -223,6 +248,7 @@ async function main() {
     if (!errs.length) passed++;
     console.log(`${errs.length ? 'FAIL' : 'ok  '}  ${c.name}: ${c.say}  (${Date.now() - started} ms)`);
     if (result.calls.length) console.log(`      tools: ${result.calls.map((x) => x.name).join(' → ')}`);
+    if (process.argv.includes('--inputs')) for (const x of result.calls) console.log(`        ${x.name} ${JSON.stringify(x.input)}`);
     console.log(`      > ${result.reply.replace(/\n+/g, ' / ').slice(0, 300)}`);
     for (const e of errs) console.log(`      ! ${e}`);
   }

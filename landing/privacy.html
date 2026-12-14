@@ -26,11 +26,11 @@
     <!-- Russian -->
     <article data-lang="ru" hidden>
       <h1>Политика конфиденциальности</h1>
-      <p class="muted">Действует с 13 декабря 2026 года. Касается приложения Daily для iPhone и Android и сайта dailyplannerai.site.</p>
+      <p class="muted">Действует с 14 декабря 2026 года. Касается приложения Daily для iPhone и Android и сайта dailyplannerai.site.</p>
 
       <h2>Коротко</h2>
       <ul>
-        <li>Ваши задачи, списки, заметки, фото к задачам и память ассистента хранятся на телефоне.</li>
+        <li>Ваши задачи, списки, заметки, фото к задачам и память ассистента хранятся на телефоне. На наш сервер они попадают, только если вы сами включите синхронизацию устройств (Pro); фото не передаются никогда.</li>
         <li>На сервер уходит только то, что нужно для аккаунта, подписки и ИИ-функций, и только когда вы ими пользуетесь.</li>
         <li>ИИ-функции включаются только с вашего разрешения. Без него приложение работает, но без ассистента и диктовки.</li>
         <li>Мы не продаём данные, не показываем рекламу и не используем рекламные трекеры.</li>
@@ -39,8 +39,12 @@
 
       <h2>1. Приложение Daily</h2>
 
-      <h3>Что хранится только на телефоне</h3>
-      <p>Задачи, списки, напоминания, чек-листы, заметки дня, шаблоны, история чата с ассистентом, факты, которые вы попросили запомнить, и прикреплённые фото. Мы их не видим. Они попадают в резервную копию, только если вы сами её сделаете, и копия сохраняется туда, куда вы её отправите.</p>
+      <h3>Что хранится на телефоне</h3>
+      <p>Задачи, списки, напоминания, чек-листы, заметки дня, шаблоны, история чата с ассистентом, факты, которые вы попросили запомнить, и прикреплённые фото. Пока синхронизация выключена, мы их не видим. Они попадают в резервную копию, только если вы сами её сделаете, и копия сохраняется туда, куда вы её отправите. История чата и фото остаются только на телефоне всегда.</p>
+      <p>Виджеты на экране «Домой» и экране блокировки показывают задачи на сегодня; для этого их список хранится в общей папке приложения на этом же телефоне. Текст, которым вы поделились с Daily из другого приложения, и команды Siri тоже обрабатываются на телефоне и открывают экран новой задачи. Голосовые команды Siri обрабатывает Apple по своей политике конфиденциальности.</p>
+
+      <h3>Синхронизация устройств (Pro)</h3>
+      <p>Выключена, пока вы сами не включите её в разделе «Аккаунт». Тогда задачи, списки, чек-листы, заметки дня, шаблоны и факты из памяти ассистента хранятся на нашем сервере (Supabase), привязанные к вашему аккаунту, чтобы появляться на других ваших устройствах. Фото и история чата не передаются. Данные доступны только вашему аккаунту и передаются по зашифрованному соединению. Если выключить синхронизацию, телефон перестаёт обмениваться изменениями; чтобы удалить данные с сервера, удалите аккаунт.</p>
 
       <h3>Аккаунт</h3>
       <p>Аккаунт нужен для ассистента, диктовки и подписки. При входе по почте мы храним адрес почты и пароль в зашифрованном виде. При входе через Apple — идентификатор Apple и почту, которую Apple передаёт (можно скрыть настоящую). Также храним статус подписки и счётчики использования ИИ: сколько запросов и кредитов потрачено за день и месяц.</p>
@@ -56,6 +60,9 @@
       <p>Сервер передаёт это сторонним сервисам: <b>Anthropic</b> (модель Claude) — для ответов ассистента и разбора задач, <b>OpenAI</b> — для распознавания речи. Они обрабатывают данные только для ответа, по условиям своих API не используют их для обучения моделей и могут хранить ограниченное время для защиты от злоупотреблений (обычно до 30 дней). Наш сервер не сохраняет текст запросов, переписку и записи голоса. В журнал попадают только технические данные: сокращённый идентификатор пользователя, число токенов и стоимость запроса.</p>
       <p>Разрешение можно отозвать в любой момент: Настройки → О приложении → ИИ-функции.</p>
 
+      <h3>Обращения в поддержку</h3>
+      <p>Если вы пишете нам из приложения (Настройки → Написать в поддержку), мы получаем тему, текст сообщения, адрес почты для ответа и, если вы не выключили эту опцию, данные об устройстве: версию приложения и iOS, модель телефона, язык, часовой пояс, статус Pro и синхронизации. Задачи и заметки не отправляются. Обращение приходит нам на почту через сервис <b>Resend</b> и хранится на сервере до 24 месяцев, чтобы видеть историю переписки.</p>
+
       <h3>Покупки</h3>
       <p>Подписку оформляет Apple (или Google Play). Чек покупки проверяет сервис <b>RevenueCat</b>; ему передаётся идентификатор вашего аккаунта Daily и данные о покупке. Платёжные данные мы не получаем.</p>
 
@@ -67,7 +74,7 @@
       </ul>
 
       <h3>Удаление аккаунта</h3>
-      <p>Настройки → Аккаунт → Удалить аккаунт. Аккаунт, статус подписки и счётчики использования удаляются с сервера сразу. Данные на телефоне остаются у вас; чтобы стереть и их, удалите приложение. Подписку Apple нужно отменить отдельно в настройках App Store.</p>
+      <p>Настройки → Аккаунт → Удалить аккаунт. Аккаунт, статус подписки, счётчики использования и синхронизированные данные удаляются с сервера сразу. Данные на телефоне остаются у вас; чтобы стереть и их, удалите приложение. Подписку Apple нужно отменить отдельно в настройках App Store.</p>
 
       <h3>Дети</h3>
       <p>Daily не предназначен для детей младше 13 лет, и мы сознательно не собираем их данные.</p>
@@ -77,10 +84,10 @@
       <p>Посещения сайта считает Vercel Web Analytics: какие страницы открывают, откуда приходят, с какого устройства, браузера и из какой страны. Он работает без cookies, не хранит IP-адрес и не узнаёт вас при следующих визитах; мы видим только общие цифры. В браузере сохраняется только выбранный язык страницы.</p>
 
       <h2>Где хранятся данные и кто их обрабатывает</h2>
-      <p>Сервер и база данных — Supabase. Обработчики по нашему поручению: Supabase (хранение аккаунтов и листа ожидания), Anthropic и OpenAI (ИИ-функции), RevenueCat (покупки), Vercel (сайт). Данные могут обрабатываться за пределами вашей страны. Мы никому не продаём и не передаём данные для рекламы.</p>
+      <p>Сервер и база данных — Supabase. Обработчики по нашему поручению: Supabase (хранение аккаунтов, синхронизированных данных, обращений и листа ожидания), Resend (письма), Anthropic и OpenAI (ИИ-функции), RevenueCat (покупки), Vercel (сайт). Данные могут обрабатываться за пределами вашей страны. Мы никому не продаём и не передаём данные для рекламы.</p>
 
       <h2>Основания и сроки</h2>
-      <p>Аккаунт и подписка — исполнение договора с вами. ИИ-функции и лист ожидания — ваше согласие. Данные аккаунта храним, пока аккаунт существует; лист ожидания — до запуска и не дольше 12 месяцев после него.</p>
+      <p>Аккаунт, подписка и синхронизация — исполнение договора с вами. ИИ-функции и лист ожидания — ваше согласие. Данные аккаунта храним, пока аккаунт существует; лист ожидания — до запуска и не дольше 12 месяцев после него.</p>
 
       <h2>Ваши права</h2>
       <p>Вы можете узнать, какие данные о вас хранятся, исправить или удалить их, отозвать согласие. Почти всё делается в приложении; для остального напишите на <a href="mailto:hello@dailyplannerai.site">hello@dailyplannerai.site</a>. Ответим в течение 30 дней.</p>
@@ -94,11 +101,11 @@
     <!-- English -->
     <article data-lang="en">
       <h1>Privacy policy</h1>
-      <p class="muted">Effective December 13, 2026. Covers the Daily app for iPhone and Android and the site dailyplannerai.site.</p>
+      <p class="muted">Effective December 14, 2026. Covers the Daily app for iPhone and Android and the site dailyplannerai.site.</p>
 
       <h2>In short</h2>
       <ul>
-        <li>Your tasks, lists, notes, task photos and the assistant's memory are stored on your phone.</li>
+        <li>Your tasks, lists, notes, task photos and the assistant's memory are stored on your phone. They reach our server only if you turn on device sync yourself (Pro); photos are never sent.</li>
         <li>Only what the account, the subscription and the AI features need goes to the server, and only when you use them.</li>
         <li>AI features are turned on only with your permission. Without it the app works, just without the assistant and dictation.</li>
         <li>We do not sell data, show ads or use ad trackers.</li>
@@ -107,8 +114,12 @@
 
       <h2>1. The Daily app</h2>
 
-      <h3>What stays on your phone</h3>
-      <p>Tasks, lists, reminders, checklists, day notes, templates, the assistant chat history, the facts you asked it to remember, and attached photos. We cannot see them. They go into a backup only if you make one, and the backup goes wherever you send it.</p>
+      <h3>What is stored on your phone</h3>
+      <p>Tasks, lists, reminders, checklists, day notes, templates, the assistant chat history, the facts you asked it to remember, and attached photos. While sync is off, we cannot see them. They go into a backup only if you make one, and the backup goes wherever you send it. The chat history and photos always stay on the phone only.</p>
+      <p>The Home Screen and Lock Screen widgets show today's tasks; for that, the list is kept in the app's shared folder on the same phone. Text you share to Daily from another app and Siri commands are also handled on the phone and open the new-task screen. Apple processes Siri voice requests under its own privacy policy.</p>
+
+      <h3>Device sync (Pro)</h3>
+      <p>Off until you turn it on under Account. Then tasks, lists, checklists, day notes, templates and the assistant's memory facts are stored on our server (Supabase), tied to your account, so they appear on your other devices. Photos and the chat history are not sent. Only your account can access the data, and it travels over an encrypted connection. Turning sync off stops this phone from exchanging changes; to remove the data from the server, delete your account.</p>
 
       <h3>Account</h3>
       <p>An account is needed for the assistant, dictation and the subscription. With e-mail sign-in we keep your e&#8209;mail address and your password in hashed form. With Sign in with Apple, your Apple identifier and the e&#8209;mail Apple passes on (you can hide your real one). We also keep your subscription status and AI usage counters: how many requests and credits were used this day and month.</p>
@@ -124,6 +135,9 @@
       <p>The server passes this to third-party services: <b>Anthropic</b> (the Claude model) for assistant answers and task parsing, and <b>OpenAI</b> for speech recognition. They process the data only to answer, do not use it to train models under their API terms, and may keep it for a limited time to prevent abuse (usually up to 30 days). Our server does not store request texts, conversations or voice recordings. Its log holds only technical data: a shortened user id, token counts and the cost of the request.</p>
       <p>You can withdraw permission at any time: Settings → About → AI features.</p>
 
+      <h3>Support requests</h3>
+      <p>When you write to us from the app (Settings → Contact support), we receive the topic, your message, the e&#8209;mail to reply to and, unless you switch it off, device details: app and iOS version, phone model, language, time zone, Pro and sync status. Tasks and notes are not sent. The request reaches our inbox through <b>Resend</b> and is kept on the server for up to 24 months so we can see the conversation history.</p>
+
       <h3>Purchases</h3>
       <p>Apple (or Google Play) handles the subscription. <b>RevenueCat</b> checks the purchase receipt; it receives your Daily account id and the purchase details. We never receive payment details.</p>
 
@@ -135,7 +149,7 @@
       </ul>
 
       <h3>Deleting your account</h3>
-      <p>Settings → Account → Delete account. The account, the subscription status and the usage counters are deleted from the server right away. Data on your phone stays with you; delete the app to erase it too. An Apple subscription has to be cancelled separately in the App Store settings.</p>
+      <p>Settings → Account → Delete account. The account, the subscription status, the usage counters and synced data are deleted from the server right away. Data on your phone stays with you; delete the app to erase it too. An Apple subscription has to be cancelled separately in the App Store settings.</p>
 
       <h3>Children</h3>
       <p>Daily is not meant for children under 13, and we do not knowingly collect their data.</p>
@@ -145,10 +159,10 @@
       <p>Visits to the site are counted by Vercel Web Analytics: which pages are opened, where visitors come from, and their device, browser and country. It uses no cookies, does not store IP addresses and does not recognise you on later visits; we see totals only. Your browser keeps only the page language you chose.</p>
 
       <h2>Where data is stored and who processes it</h2>
-      <p>The server and database run on Supabase. Processors acting for us: Supabase (accounts and the waitlist), Anthropic and OpenAI (AI features), RevenueCat (purchases), Vercel (the site). Data may be processed outside your country. We do not sell data or share it for advertising.</p>
+      <p>The server and database run on Supabase. Processors acting for us: Supabase (accounts, synced data, support requests and the waitlist), Resend (e-mail), Anthropic and OpenAI (AI features), RevenueCat (purchases), Vercel (the site). Data may be processed outside your country. We do not sell data or share it for advertising.</p>
 
       <h2>Legal basis and retention</h2>
-      <p>Account and subscription: performing our contract with you. AI features and the waitlist: your consent. Account data is kept while the account exists; the waitlist until launch and no longer than 12 months after.</p>
+      <p>Account, subscription and sync: performing our contract with you. AI features and the waitlist: your consent. Account data is kept while the account exists; the waitlist until launch and no longer than 12 months after.</p>
 
       <h2>Your rights</h2>
       <p>You can find out what data we keep about you, correct or delete it, and withdraw consent. Almost all of it works in the app; for the rest, write to <a href="mailto:hello@dailyplannerai.site">hello@dailyplannerai.site</a>. We answer within 30 days.</p>

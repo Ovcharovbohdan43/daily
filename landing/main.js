@@ -84,7 +84,7 @@
     plPro3: 'Dictation without a daily limit',
     plPro4: '1000 AI credits every month',
     prT: 'Your tasks stay yours',
-    prB: 'Tasks are stored on your phone. Only what the assistant needs to answer goes to the server, and only when you talk to it.',
+    prB: 'Tasks are stored on your phone. Only what the assistant needs to answer goes to the server, and only when you talk to it. Sync between your devices is there if you want it, and off until you turn it on.',
     faqTitle: 'Questions',
     q1: 'When is Daily coming out?',
     a1: 'iPhone first. The waitlist gets the date, and an e‑mail lands on launch day.',

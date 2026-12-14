@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
+import * as Sharing from 'expo-sharing';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type KeyboardEvent } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -50,7 +51,7 @@ export default function AddScreen() {
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<ParsedInput | null>(null);
   const [manual, setManual] = useState<ManualTime | null>(null);
-  const params = useLocalSearchParams<{ list?: string; voice?: string }>();
+  const params = useLocalSearchParams<{ list?: string; voice?: string; text?: string; shared?: string }>();
   const voiceMode = params.voice === '1';
   const voice = useRef<VoiceCaptureHandle>(null);
   const [pickedList, setList] = useState<TaskList>(params.list ?? 'inbox');
@@ -136,6 +137,17 @@ export default function AddScreen() {
     setText(value);
     setParsed(value.trim() ? parseQuickInput(value) : null);
   };
+
+  // Text handed over by Siri / Shortcuts (?text=) or by «Share to Daily» from another app (?shared=1).
+  // Filled in once; the user still reviews it and saves the usual way.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current) return;
+    prefilled.current = true;
+    const incoming = params.shared === '1' ? takeSharedText() : (params.text ?? '');
+    if (incoming.trim()) onChange(incoming.trim().slice(0, 2000));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
 
   const create = async (preRemindMin: number | null, at: number | null = remindAt) => {
     setSaving(true);
@@ -458,3 +470,18 @@ const styles = StyleSheet.create({
   scene: { flexDirection: 'row', marginTop: -Spacing.md },
   mic: { flex: 1, alignItems: 'center', paddingTop: Spacing.xl + Spacing.md },
 });
+
+/** Text and links shared into the app, joined; clears them so they are not offered twice. */
+function takeSharedText(): string {
+  try {
+    const parts = Sharing.getSharedPayloads()
+      .filter((p) => p.shareType === 'text' || p.shareType === 'url')
+      .map((p) => p.value.trim())
+      .filter(Boolean);
+    Sharing.clearSharedPayloads();
+    return [...new Set(parts)].join('\n');
+  } catch (e) {
+    console.warn('[share]', e);
+    return '';
+  }
+}

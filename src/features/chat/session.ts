@@ -7,7 +7,7 @@ import { hasAiConsent } from '@/features/ai/consent';
 import { accessToken, getAccount, onAccountChange } from '@/features/account/session';
 import { listLists } from '@/features/lists/repository';
 import { countMemories, purgeDeletedMemories } from '@/features/memory/repository';
-import { listAllOpen } from '@/features/tasks/repository';
+import { listAllOpen, listDoneToday } from '@/features/tasks/repository';
 
 import { buildChatContext } from './context';
 import { runTool, undoChatAction, type ChatAction } from './tools';
@@ -193,15 +193,27 @@ export function userText(m: Message): string | null {
   return texts.length ? texts[texts.length - 1].text : null;
 }
 
-async function contextBlock(): Promise<string> {
-  const [lists, open, memoryCount] = await Promise.all([listLists(), listAllOpen(), countMemories().catch(() => null)]);
+/** Tools that only read: while they run the chat says «Смотрю задачи», not «Вношу изменения». */
+const READ_ONLY = new Set(['find_tasks', 'recall', 'list_templates', 'read_journal', 'done_report']);
+
+async function contextBlock(typed: string): Promise<string> {
+  const [lists, open, memoryCount, done] = await Promise.all([listLists(), listAllOpen(), countMemories().catch(() => null), listDoneToday().catch(() => null)]);
   let timezone = 'local';
   try {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local';
   } catch {
     // Intl may be missing; local time is what matters.
   }
-  const { text, agenda } = buildChatContext(Date.now(), lists.map((l) => ({ id: l.id, name: l.name })), open, timezone, lastAgenda, memoryCount);
+  const { text, agenda } = buildChatContext(
+    Date.now(),
+    lists.map((l) => ({ id: l.id, name: l.name })),
+    open,
+    timezone,
+    lastAgenda,
+    memoryCount,
+    done ? done.map((t) => t.title) : null,
+    typed,
+  );
   lastAgenda = agenda;
   return text;
 }
@@ -219,7 +231,7 @@ export async function sendMessage(text: string) {
   set({ status: 'thinking', error: null });
   let context: string;
   try {
-    context = await contextBlock();
+    context = await contextBlock(words);
   } catch (e) {
     return set({ status: 'idle', error: { code: 'failed', detail: e instanceof Error ? e.message : String(e) } });
   }
@@ -256,7 +268,7 @@ async function run() {
         return;
       }
       // Every tool_use needs its result, all of them in ONE user message — even after «Стоп».
-      set({ status: calls.every((c) => c.name === 'find_tasks' || c.name === 'recall') ? 'looking' : 'changing' });
+      set({ status: calls.every((c) => READ_ONLY.has(c.name)) ? 'looking' : 'changing' });
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       const actions = { ...state.actions };
       for (const call of calls) {

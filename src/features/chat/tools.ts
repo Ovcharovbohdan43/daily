@@ -1,6 +1,16 @@
 import { parseLocal, toRepeat, type RawTask } from '@/features/ai/drafts';
-import { listLists } from '@/features/lists/repository';
+import { saveNoteAndNotify, getNote, notesBetween } from '@/features/journal/repository';
+import { createList, deleteList, LIST_COLORS, LIST_ICONS, listLists } from '@/features/lists/repository';
 import { createMemory, deleteMemory, getMemory, restoreMemory, searchMemories, updateMemoryText, type Memory } from '@/features/memory/repository';
+import {
+  addChecklistItems,
+  deleteChecklistItem,
+  deleteChecklistItems,
+  getChecklistItems,
+  listChecklist,
+  restoreChecklistItems,
+  setChecklistItemsDone,
+} from '@/features/tasks/checklist';
 import { findConflicts } from '@/features/tasks/conflicts';
 import { splitRule, withUntil } from '@/features/tasks/recurrence';
 import {
@@ -9,6 +19,7 @@ import {
   deleteTask,
   getTask,
   listAllOpen,
+  listCompletions,
   listDone,
   reopenTask,
   rescheduleTask,
@@ -21,11 +32,12 @@ import {
   type TaskPatch,
   type TaskSnapshot,
 } from '@/features/tasks/repository';
-import type { RepeatRule, Task } from '@/features/tasks/types';
+import type { ChecklistItem, RepeatRule, Task } from '@/features/tasks/types';
+import { cleanItems, createTemplate, deleteTemplate, listTemplates } from '@/features/templates/repository';
 import { tr } from '@/i18n';
 import { addDays, atTime, endOfDay, formatWhen } from '@/lib/dates';
 
-import { occurrencesIn, taskView } from './context';
+import { localStamp, occurrencesIn, taskView } from './context';
 
 /** How to take a change back. Plain data, so the chat (with its Undo buttons) survives a restart. */
 export type UndoData =
@@ -34,14 +46,19 @@ export type UndoData =
   | { type: 'memory_delete'; id: string }
   | { type: 'memory_restore'; id: string }
   | { type: 'memory_text'; id: string; text: string }
+  | { type: 'checklist_delete'; ids: string[] }
+  | { type: 'template_delete'; id: string }
+  | { type: 'checklist_restore'; items: ChecklistItem[] }
+  | { type: 'list_delete'; id: string }
+  | { type: 'journal_text'; day: string; text: string }
   | { type: 'snapshot'; snap: TaskSnapshot; fields?: Required<Pick<TaskPatch, 'title' | 'notes' | 'list' | 'repeatRule' | 'priority'>> & { preRemindMin: number | null } };
 
 /** A change the assistant made, shown in the chat as a card with Undo. */
 export interface ChatAction {
   toolUseId: string;
-  kind: 'created' | 'updated' | 'completed' | 'skipped' | 'reopened' | 'deleted' | 'remembered' | 'memoryUpdated' | 'forgotten';
-  /** What the card is about: a task (default) or a memory; `taskId` then holds the memory id. */
-  target?: 'memory';
+  kind: 'created' | 'updated' | 'completed' | 'skipped' | 'reopened' | 'deleted' | 'remembered' | 'memoryUpdated' | 'forgotten' | 'checklistAdded' | 'checklistUpdated' | 'templateCreated' | 'listCreated' | 'journalSaved';
+  /** What the card is about: a task (default), a memory or a checklist template; `taskId` then holds its id. */
+  target?: 'memory' | 'template' | 'list' | 'journal';
   taskId: string;
   title: string;
   /** «Завтра, 15:00» or «без времени»; empty when the time did not change. */
@@ -55,6 +72,11 @@ export async function undoChatAction(a: ChatAction): Promise<void> {
   if (u.type === 'memory_delete') await deleteMemory(u.id);
   else if (u.type === 'memory_restore') await restoreMemory(u.id);
   else if (u.type === 'memory_text') await updateMemoryText(u.id, u.text);
+  else if (u.type === 'checklist_delete') await deleteChecklistItems(u.ids);
+  else if (u.type === 'template_delete') await deleteTemplate(u.id);
+  else if (u.type === 'checklist_restore') await restoreChecklistItems(u.items);
+  else if (u.type === 'list_delete') await deleteList(u.id);
+  else if (u.type === 'journal_text') await saveNoteAndNotify(u.day, u.text);
   else if (u.type === 'delete') await deleteTask(u.id);
   else if (u.type === 'restore') await restoreTask(u.id);
   else {
@@ -94,11 +116,16 @@ function readDay(v: string): number | null {
   return d.getMonth() === +m[2] - 1 ? endOfDay(d).getTime() : null;
 }
 
+/**
+ * A list id, or a list's name: the model may create a list and a task for it in one turn, before it
+ * knows the new id. The phone runs the calls in order, so the list exists by the time the task does.
+ */
 async function validList(id: unknown): Promise<string | null> {
   const s = str(id);
   if (!s) return null;
   const lists = await listLists();
-  return lists.some((l) => l.id === s) ? s : null;
+  const name = s.toLowerCase();
+  return (lists.find((l) => l.id === s) ?? lists.find((l) => l.name.trim().toLowerCase() === name))?.id ?? null;
 }
 
 /** Runs one tool call against the local database. Never throws: errors go back to the model. */
@@ -128,6 +155,22 @@ export async function runTool(name: string, input: unknown, toolUseId: string): 
         return await updateMemory(args, toolUseId);
       case 'forget':
         return await forget(args, toolUseId);
+      case 'add_checklist':
+        return await addChecklist(args, toolUseId);
+      case 'list_templates':
+        return await templatesList();
+      case 'create_template':
+        return await templateCreate(args, toolUseId);
+      case 'update_checklist':
+        return await updateChecklist(args, toolUseId);
+      case 'create_list':
+        return await listCreate(args, toolUseId);
+      case 'read_journal':
+        return await journalRead(args);
+      case 'write_journal':
+        return await journalWrite(args, toolUseId);
+      case 'done_report':
+        return await doneReport(args);
       default:
         return fail(`unknown tool ${name}`);
     }
@@ -176,9 +219,11 @@ async function findTasks(a: Input): Promise<ToolOutcome> {
     const occ = occurrencesIn(t, from ?? -Infinity, to ?? Infinity);
     if (occ.length) views.push(taskView(t, t.repeatRule !== 'none' ? occ : undefined));
   }
+  const shown = views.slice(0, limit);
+  for (const v of shown) if (v.checklist) v.checklist_items = (await listChecklist(v.id)).slice(0, 30).map((i) => ({ id: i.id, text: i.text, done: i.done }));
   return ok({
     count: views.length,
-    tasks: views.slice(0, limit),
+    tasks: shown,
     truncated: views.length > limit || undefined,
     note: loose && views.length ? 'No task has every word; these match some of them, best first.' : undefined,
   });
@@ -217,9 +262,12 @@ async function create(a: Input, toolUseId: string): Promise<ToolOutcome> {
     priority: a.important === true ? 1 : 0,
     preRemindMin: pre,
   });
+  const items = Array.isArray(a.checklist) ? cleanItems(a.checklist.filter((x): x is string => typeof x === 'string')) : [];
+  if (items.length) await addChecklistItems(task.id, items);
+  const detail = [whenText(task.remindAt), items.length ? tr().chat.checklistCount(items.length) : ''].filter(Boolean).join(' · ');
   return ok(
-    { created: taskView(task), ...(await clashes(task.remindAt, task.id)) },
-    { toolUseId, kind: 'created', taskId: task.id, title: task.title, detail: whenText(task.remindAt), undo: { type: 'delete', id: task.id } },
+    { created: { ...taskView(task), checklist: items.length ? `0/${items.length}` : undefined }, ...(await clashes(task.remindAt, task.id)) },
+    { toolUseId, kind: 'created', taskId: task.id, title: task.title, detail, undo: { type: 'delete', id: task.id } },
   );
 }
 
@@ -404,4 +452,172 @@ async function forget(a: Input, toolUseId: string): Promise<ToolOutcome> {
     { ok: true, forgotten: m.id },
     { toolUseId, kind: 'forgotten', target: 'memory', taskId: m.id, title: short(m.text), detail: '', undo: { type: 'memory_restore', id: m.id } },
   );
+}
+
+// ---------- checklists ----------
+
+const stringList = (v: unknown): string[] => (Array.isArray(v) ? cleanItems(v.filter((x): x is string => typeof x === 'string')) : []);
+
+async function addChecklist(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const id = str(a.task_id);
+  const task = id ? await getTask(id) : null;
+  if (!task) return fail(`no task with id ${a.task_id}`);
+  const items = stringList(a.items);
+  if (!items.length) return fail('items must have at least one non-empty item');
+  const ids = await addChecklistItems(task.id, items);
+  const after = (await getTask(task.id))!;
+  return ok(
+    { ok: true, task: taskView(after), added: items.length },
+    {
+      toolUseId,
+      kind: 'checklistAdded',
+      taskId: task.id,
+      title: task.title,
+      detail: tr().chat.checklistCount(items.length),
+      undo: { type: 'checklist_delete', ids },
+    },
+  );
+}
+
+async function templatesList(): Promise<ToolOutcome> {
+  const all = await listTemplates();
+  return ok({ count: all.length, templates: all.map((t) => ({ id: t.id, name: t.name, items: t.items })) });
+}
+
+async function templateCreate(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const name = str(a.name);
+  if (!name) return fail('name is required');
+  const items = stringList(a.items);
+  if (!items.length) return fail('items must have at least one non-empty item');
+  const tpl = await createTemplate(name, items);
+  if (!tpl) return fail('could not save the template');
+  return ok(
+    { created_template: { id: tpl.id, name: tpl.name, items: tpl.items } },
+    {
+      toolUseId,
+      kind: 'templateCreated',
+      target: 'template',
+      taskId: tpl.id,
+      title: tpl.name,
+      detail: tr().chat.checklistCount(tpl.items.length),
+      undo: { type: 'template_delete', id: tpl.id },
+    },
+  );
+}
+
+async function updateChecklist(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const id = str(a.task_id);
+  const task = id ? await getTask(id) : null;
+  if (!task) return fail(`no task with id ${a.task_id}`);
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  const own = new Map((await listChecklist(task.id)).map((i) => [i.id, i]));
+  const done = ids(a.mark_done).filter((x) => own.has(x));
+  const open = ids(a.mark_open).filter((x) => own.has(x));
+  const remove = ids(a.remove).filter((x) => own.has(x));
+  const unknown = [...ids(a.mark_done), ...ids(a.mark_open), ...ids(a.remove)].filter((x) => !own.has(x));
+  if (!done.length && !open.length && !remove.length) {
+    return fail(unknown.length ? `no such checklist items in this task: ${unknown.join(', ')}; call find_tasks to get item ids` : 'nothing to change');
+  }
+  const before = await getChecklistItems([...new Set([...done, ...open, ...remove])]);
+  await setChecklistItemsDone(done, true);
+  await setChecklistItemsDone(open, false);
+  for (const r of remove) await deleteChecklistItem(r);
+  const after = (await getTask(task.id))!;
+  const c = tr().chat;
+  const detail = [done.length ? c.itemsDone(done.length) : '', open.length ? c.itemsOpen(open.length) : '', remove.length ? c.itemsRemoved(remove.length) : '']
+    .filter(Boolean)
+    .join(' · ');
+  return ok(
+    {
+      ok: true,
+      task: taskView(after),
+      checklist_items: (await listChecklist(task.id)).map((i) => ({ id: i.id, text: i.text, done: i.done })),
+      unknown_ids: unknown.length ? unknown : undefined,
+    },
+    { toolUseId, kind: 'checklistUpdated', taskId: task.id, title: task.title, detail, undo: { type: 'checklist_restore', items: before } },
+  );
+}
+
+// ---------- lists ----------
+
+async function listCreate(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const name = str(a.name)?.slice(0, 60);
+  if (!name) return fail('name is required');
+  const lists = await listLists();
+  const same = lists.find((l) => l.name.trim().toLowerCase() === name.toLowerCase());
+  if (same) return ok({ exists: true, list: { id: same.id, name: same.name }, note: 'A list with this name already exists; use its id.' });
+  const icon = typeof a.icon === 'string' && (LIST_ICONS as readonly string[]).includes(a.icon) ? a.icon : LIST_ICONS[6];
+  const id = await createList({ name, color: LIST_COLORS[lists.length % LIST_COLORS.length], icon });
+  return ok(
+    { created_list: { id, name } },
+    { toolUseId, kind: 'listCreated', target: 'list', taskId: id, title: name, detail: '', undo: { type: 'list_delete', id } },
+  );
+}
+
+// ---------- journal ----------
+
+/** «YYYY-MM-DD» when it is a real date, else null. */
+function dayArg(v: unknown): string | null {
+  const s = str(v);
+  return s && readDay(s) != null ? s : null;
+}
+
+async function journalRead(a: Input): Promise<ToolOutcome> {
+  const from = dayArg(a.from);
+  const to = dayArg(a.to);
+  if (!from || !to) return fail('from and to must be YYYY-MM-DD');
+  const notes = await notesBetween(from <= to ? from : to, from <= to ? to : from);
+  return ok({ count: notes.length, notes: notes.map((n) => ({ day: n.day, text: n.text.slice(0, 3000) })) });
+}
+
+async function journalWrite(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const day = dayArg(a.day);
+  if (!day) return fail('day must be YYYY-MM-DD');
+  const text = typeof a.text === 'string' ? a.text.trim().slice(0, 5000) : '';
+  if (!text) return fail('text is required');
+  const before = (await getNote(day))?.text ?? '';
+  const next = a.mode === 'replace' || !before.trim() ? text : `${before.trimEnd()}\n${text}`;
+  await saveNoteAndNotify(day, next.slice(0, 20000));
+  const [y, m, d] = day.split('-').map(Number);
+  return ok(
+    { saved: { day, text: next.slice(0, 3000) } },
+    {
+      toolUseId,
+      kind: 'journalSaved',
+      target: 'journal',
+      taskId: day,
+      title: short(text),
+      detail: formatWhen(new Date(y, m - 1, d, 12).getTime()).split(',')[0],
+      undo: { type: 'journal_text', day, text: before },
+    },
+  );
+}
+
+// ---------- history ----------
+
+async function doneReport(a: Input): Promise<ToolOutcome> {
+  const from = dayArg(a.from);
+  const to = dayArg(a.to);
+  if (!from || !to) return fail('from and to must be YYYY-MM-DD');
+  const [lo, hi] = from <= to ? [from, to] : [to, from];
+  const [y1, m1, d1] = lo.split('-').map(Number);
+  const start = new Date(y1, m1 - 1, d1).getTime();
+  const end = readDay(hi)! + 1;
+  if (end - start > 400 * 86_400_000) return fail('range is too long, at most about a year');
+  const all = await listCompletions(start, end, 2000);
+  const byDay: Record<string, number> = {};
+  const byList: Record<string, number> = {};
+  for (const c of all) {
+    const k = day(c.doneAt);
+    byDay[k] = (byDay[k] ?? 0) + 1;
+    byList[c.list] = (byList[c.list] ?? 0) + 1;
+  }
+  const items = all.slice(-80).map((c) => ({ id: c.taskId, title: c.title, done: localStamp(c.doneAt) }));
+  return ok({
+    total: all.length,
+    by_day: byDay,
+    by_list: byList,
+    items,
+    note: all.length > items.length ? `Only the latest ${items.length} completions are listed.` : undefined,
+  });
 }

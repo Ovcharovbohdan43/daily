@@ -2,6 +2,46 @@
  * Ordered schema migrations. NEVER edit a shipped migration: append a new one.
  * Index in the array + 1 = schema version (stored in PRAGMA user_version).
  */
+/** Synced tables and their primary key. The order is the order parents come before children. */
+const V7_SYNC_TABLES = {
+  lists: 'id',
+  tasks: 'id',
+  checklist_items: 'id',
+  completions: 'id',
+  day_notes: 'day',
+  templates: 'id',
+  memories: 'id',
+};
+
+export const SYNC_TABLES = {
+  lists: 'id',
+  tasks: 'id',
+  checklist_items: 'id',
+  completions: 'id',
+  day_notes: 'day',
+  templates: 'id',
+  memories: 'id',
+} as const;
+export type SyncTable = keyof typeof SYNC_TABLES;
+
+/** Epoch milliseconds in SQLite. */
+const NOW_MS = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
+
+/** The v7 triggers. Frozen with the migration: a table added later gets its own migration. */
+function syncTriggers(tables: Record<string, string>): string {
+  const out: string[] = [];
+  for (const [tbl, pk] of Object.entries(tables)) {
+    for (const [op, row] of [['INSERT', 'NEW'], ['UPDATE', 'NEW'], ['DELETE', 'OLD']] as const) {
+      out.push(`CREATE TRIGGER IF NOT EXISTS sync_${tbl}_${op.toLowerCase()} AFTER ${op} ON ${tbl}
+    WHEN NOT EXISTS (SELECT 1 FROM sync_flags WHERE k = 'applying')
+    BEGIN
+      INSERT OR REPLACE INTO sync_outbox (tbl, row_id, ts) VALUES ('${tbl}', ${row}.${pk}, ${NOW_MS});
+    END;`);
+    }
+  }
+  return out.join('\n  ');
+}
+
 export const migrations: string[] = [
   // v1 — tasks, attachments, key/value meta
   `
@@ -110,5 +150,29 @@ export const migrations: string[] = [
     deleted_at  INTEGER
   );
   CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at);
+  `,
+  // v7: sync between devices (src/features/sync). Every write to a synced table marks the row in
+  // sync_outbox with the time of the change; the sync engine pushes those rows and clears them.
+  // Writes made BY the sync engine (rows that came from the server) set the «applying» flag in the
+  // same exclusive transaction, so they are not echoed back.
+  `
+  CREATE TABLE IF NOT EXISTS sync_outbox (
+    tbl     TEXT NOT NULL,
+    row_id  TEXT NOT NULL,
+    ts      INTEGER NOT NULL,
+    PRIMARY KEY (tbl, row_id)
+  );
+  CREATE TABLE IF NOT EXISTS sync_parked (
+    tbl      TEXT NOT NULL,
+    row_id   TEXT NOT NULL,
+    data     TEXT,
+    deleted  INTEGER NOT NULL DEFAULT 0,
+    ts       INTEGER NOT NULL,
+    PRIMARY KEY (tbl, row_id)
+  );
+  CREATE TABLE IF NOT EXISTS sync_flags (
+    k  TEXT PRIMARY KEY NOT NULL
+  );
+  ${syncTriggers(V7_SYNC_TABLES)}
   `,
 ];

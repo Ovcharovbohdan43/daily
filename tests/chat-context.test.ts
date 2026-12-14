@@ -82,3 +82,23 @@ test('an unchanged agenda is not sent twice', () => {
   const changed = buildChatContext(now, lists, [...open, task({ id: 'b', remindAt: d('2026-12-09T18:00') })], 'local', first.agenda);
   assert.match(changed.text, /\[b\]/);
 });
+
+test('context lists what was done today, short, and changes the agenda when it grows', () => {
+  const none = buildChatContext(now, lists, [], 'UTC', null, null, []);
+  assert.match(none.text, /Done today: 0\n/);
+  const many = Array.from({ length: 10 }, (_, i) => `Задача ${i + 1}`);
+  const ctx = buildChatContext(now, lists, [], 'UTC', none.agenda, null, many);
+  assert.match(ctx.text, /Done today: 10 \(«Задача 1», .*«Задача 8», …\)/);
+  assert.doesNotMatch(ctx.text, /Задача 9/);
+  assert.notEqual(ctx.agenda, none.agenda);
+  assert.doesNotMatch(buildChatContext(now, lists, []).text, /Done today/);
+});
+
+test('context tells the model the language the user typed in', () => {
+  assert.match(buildChatContext(now, lists, [], 'UTC', null, null, null, 'What do I have today?').text, /The user wrote in English: reply in English\./);
+  assert.match(buildChatContext(now, lists, [], 'UTC', null, null, null, 'Что у меня сегодня?').text, /reply in Russian\./);
+  assert.doesNotMatch(buildChatContext(now, lists, [], 'UTC', null, null, null, '15:00?').text, /The user wrote/);
+  // The hint is not part of the agenda: switching language does not resend the task list.
+  const en = buildChatContext(now, lists, [], 'UTC', null, null, null, 'hi there');
+  assert.match(buildChatContext(now, lists, [], 'UTC', en.agenda, null, null, 'привет').text, /unchanged since the previous/);
+});

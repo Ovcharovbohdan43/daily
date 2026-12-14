@@ -20,7 +20,9 @@ const TABLES = ['lists', 'tasks', 'checklist_items', 'attachments', 'completions
 /** Device-specific meta that must not travel between phones. */
 // chat_session: the assistant conversation is a working scratchpad, not data worth restoring.
 // pro_until: a cache of the signed-in account's Pro; restoring it would hand Pro to whoever restores.
-const META_SKIP = new Set(['last_response', 'last_backup', 'chat_session', 'pro_until']);
+// Sync state belongs to this phone: a backup restored on another phone must not bring this phone's
+// device id or server position with it (both phones would then ignore each other's changes).
+const META_SKIP = new Set(['last_response', 'last_backup', 'chat_session', 'pro_until', 'sync_user', 'sync_cursor', 'sync_device', 'sync_last_at', 'sync_user_last']);
 const PHOTO_DIR = 'attachments';
 
 type Row = Record<string, string | number | null>;

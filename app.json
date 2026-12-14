@@ -16,6 +16,12 @@
       },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true,
+        "com.apple.security.application-groups": [
+          "group.com.dailyplanner.app"
+        ]
       }
     },
     "android": {
@@ -63,7 +69,21 @@
           "cameraPermission": "Daily needs the camera to photograph documents for tasks."
         }
       ],
-      "expo-sharing",
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": true,
+            "appGroupId": "group.com.dailyplanner.app",
+            "extensionBundleIdentifier": "com.dailyplanner.app.share",
+            "activationRule": {
+              "supportsText": true,
+              "supportsWebUrlWithMaxCount": 1,
+              "supportsWebPageWithMaxCount": 1
+            }
+          }
+        }
+      ],
       [
         "expo-audio",
         {
@@ -72,11 +92,53 @@
         }
       ],
       "expo-asset",
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.com.dailyplanner.app",
+          "bundleIdentifier": "com.dailyplanner.app.widgets",
+          "widgets": [
+            {
+              "name": "TodayWidget",
+              "displayName": "Today",
+              "description": "Today’s tasks. Tick them off right on the Home Screen.",
+              "supportedFamilies": [
+                "systemSmall",
+                "systemMedium",
+                "systemLarge",
+                "accessoryRectangular",
+                "accessoryCircular",
+                "accessoryInline"
+              ]
+            },
+            {
+              "name": "QuickAddWidget",
+              "displayName": "Quick add",
+              "description": "One tap to dictate a new task.",
+              "supportedFamilies": [
+                "systemSmall",
+                "accessoryCircular"
+              ]
+            }
+          ]
+        }
+      ],
+      "expo-app-intents"
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "inlineModules": {
+        "watchedDirectories": [
+          "app-intents"
+        ]
+      }
     },
     "locales": {
       "ru": "./locales/ru.json",
