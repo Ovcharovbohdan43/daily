@@ -417,7 +417,7 @@ export const en: Dict = {
     signOut: 'Sign out',
     signOutConfirm: 'Sign out? Tasks on this phone stay.',
     delete: 'Delete account',
-    deleteConfirm: 'Delete the account forever? Server data will be removed. Tasks on this phone stay.',
+    deleteConfirm: 'Delete the account forever? Server data will be removed. Tasks on this phone stay.\n\nThis does not cancel an App Store subscription: cancel it in iPhone Settings, under your Apple ID, Subscriptions.',
     deleted: 'Account deleted',
     signInRow: 'Sign in',
     signInRequired: 'Sign in needed',

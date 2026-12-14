@@ -3,7 +3,8 @@
   'use strict';
 
   // ---------------------------------------------------------------- i18n
-  // Russian is written in the HTML (what search engines and no-JS visitors see); English lives here.
+  // Russian is written in the HTML; English lives here and is the default (applied on load, the page
+  // stays hidden until then: see lang-wait in index.html).
   const EN = {
     skip: 'Skip to content',
     navLabel: 'Sections',
@@ -137,7 +138,7 @@
       { text: 'купить корм каждую пятницу', task: 'Купить корм', when: 'Каждую пятницу', repeat: true },
       { text: 'стоматолог 15 марта в 10', task: 'Стоматолог', when: '15 марта, 10:00', pre: 'За 15 минут' },
     ],
-    title: document.title,
+    title: 'Daily: ежедневник с ассистентом',
     langButton: 'EN',
     langButtonLabel: 'Switch to English',
   };
@@ -175,7 +176,6 @@
     const btn = document.querySelector('[data-lang-toggle]');
     btn.textContent = dict.langButton;
     btn.setAttribute('aria-label', dict.langButtonLabel);
-    try { localStorage.setItem('daily-lang', lang); } catch (_) {}
     restartDemo();
     showCount();
   }
@@ -183,15 +183,18 @@
   function initialLang() {
     const fromUrl = new URLSearchParams(location.search).get('lang');
     if (fromUrl === 'en' || fromUrl === 'ru') return fromUrl;
+    // Only a language the visitor picked with the button; English for everyone else.
     try {
-      const saved = localStorage.getItem('daily-lang');
+      const saved = localStorage.getItem('daily-lang-choice');
       if (saved === 'en' || saved === 'ru') return saved;
     } catch (_) {}
-    const prefs = navigator.languages || [navigator.language || 'ru'];
-    return prefs.some((l) => /^(ru|uk|be|kk)\b/i.test(l)) ? 'ru' : 'en';
+    return 'en';
   }
 
-  document.querySelector('[data-lang-toggle]').addEventListener('click', () => applyLang(lang === 'en' ? 'ru' : 'en'));
+  document.querySelector('[data-lang-toggle]').addEventListener('click', () => {
+    applyLang(lang === 'en' ? 'ru' : 'en');
+    try { localStorage.setItem('daily-lang-choice', lang); } catch (_) {}
+  });
 
   // ---------------------------------------------------------------- typing demo
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -763,6 +766,6 @@
 
   // ---------------------------------------------------------------- start
   const first = initialLang();
-  if (first === 'en') applyLang('en');
-  else restartDemo();
+  applyLang(first);
+  document.documentElement.classList.remove('lang-wait');
 })();
