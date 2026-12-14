@@ -1,24 +1,36 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Daily: ежедневник с ассистентом</title>
-  <meta name="description" content="Записывайте дела обычными словами, Daily сам поймёт дату, время и повтор и напомнит вовремя. Ассистент Дейли планирует день и помнит важное. Запишитесь в лист ожидания.">
+  <title>Daily: the planner with an assistant</title>
+  <meta name="description" content="Write tasks in plain words: Daily works out the date, time and repeat and reminds you on time. The assistant plans your day and remembers what matters. Join the waitlist.">
   <meta name="theme-color" content="#F7487A">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Daily: ежедневник с ассистентом">
-  <meta property="og:description" content="Скажите «позвонить Ивану завтра в 15», и Daily всё поймёт. Запишитесь в лист ожидания.">
+  <meta property="og:title" content="Daily: the planner with an assistant">
+  <meta property="og:description" content="Say “call John tomorrow at 3pm” and Daily gets it. Join the waitlist.">
   <meta property="og:image" content="https://dailyplannerai.site/assets/img/og.jpg">
   <meta property="og:url" content="https://dailyplannerai.site/">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/">
-  <link rel="alternate" hreflang="en" href="https://dailyplannerai.site/?lang=en">
+  <link rel="alternate" hreflang="en" href="https://dailyplannerai.site/">
+  <link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/?lang=ru">
   <link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/">
   <link rel="preload" as="image" href="assets/img/hero-atlas.webp">
-  <script>document.documentElement.classList.add('js');</script>
+  <!-- English is applied by main.js; hide the Russian markup until then (2 s fallback if the script fails). -->
+  <style>html.lang-wait body { visibility: hidden; }</style>
+  <script>
+    (function (d) {
+      d.classList.add('js');
+      var q = location.search.match(/[?&]lang=(ru|en)/), s = null;
+      try { s = localStorage.getItem('daily-lang-choice'); } catch (_) {}
+      if ((q ? q[1] : s || 'en') === 'en') {
+        d.classList.add('lang-wait');
+        setTimeout(function () { d.classList.remove('lang-wait'); }, 2000);
+      }
+    })(document.documentElement);
+  </script>
   <link rel="stylesheet" href="styles.css">
   <script src="config.js"></script>
   <!-- Vercel Web Analytics: page views, no cookies. Enabled in the Vercel project (Analytics → Enable). -->

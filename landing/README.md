@@ -5,7 +5,7 @@ Lives apart from the app on purpose; nothing here is bundled into it.
 
 ```
 landing/
-  index.html        page (Russian text is in the HTML: what search engines and no-JS visitors see)
+  index.html        page (Russian text is in the HTML; main.js applies English, the default, on load)
   styles.css        all pages
   main.js           English texts, language switch, typing demo, scroll effects, waitlist form, counter, share
   parse.js          phrase reader for the live demo ("стоматолог 15 марта в 10"): ru + en, not the app's parser
@@ -21,7 +21,10 @@ landing/
                     scrolls into view, ending on the picture itself. Reduced motion or no JS: the plain picture.
 ```
 
-Language: `?lang=en` / `?lang=ru`, else the last choice, else the browser language (ru, uk, be, kk → Russian).
+Language: English by default. `?lang=ru` / `?lang=en`, or the visitor's own choice with the RU/EN button
+(saved as `daily-lang-choice`). The browser language is not used. index.html keeps the Russian text in the
+markup and main.js swaps in English on load (the page stays hidden until then); privacy, support and
+unsubscribe have both languages in the markup with English shown.
 
 The demo phone plays three phrases; a tap on the field stops it and the chips follow what the visitor types
 (parse.js). Left empty, it goes back to playing.

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <title>Отписка · Daily</title>
+  <title>Unsubscribe · Daily</title>
   <meta name="theme-color" content="#F7487A">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
   <link rel="stylesheet" href="styles.css">
@@ -15,7 +15,7 @@
   <header class="nav is-scrolled">
     <div class="wrap nav__row">
       <a class="brand" href="./"><img src="assets/img/head.webp" alt="" width="36" height="36"><span>Daily</span></a>
-      <div class="nav__end"><button class="lang" type="button" data-doc-lang>EN</button></div>
+      <div class="nav__end"><button class="lang" type="button" data-doc-lang>RU</button></div>
     </div>
   </header>
 
@@ -24,14 +24,14 @@
   <main class="doc doc--narrow wrap" data-unsubscribe>
     <img class="doc__dog" src="assets/img/mail.webp" alt="" width="440" height="392">
 
-    <div data-lang="ru">
+    <div data-lang="ru" hidden>
       <h1>Отписаться от писем Daily</h1>
       <p data-state="ask">Больше не будем писать на этот адрес, даже о запуске.</p>
       <p data-state="done" hidden>Готово, вы отписаны. Если передумаете, просто запишитесь на <a href="./">главной</a> ещё раз.</p>
       <p data-state="bad" hidden>Ссылка неполная. Откройте её из письма целиком или напишите на <a href="mailto:hello@dailyplannerai.site">hello@dailyplannerai.site</a>, и мы удалим адрес вручную.</p>
       <p data-state="failed" hidden>Не получилось. Проверьте интернет и попробуйте ещё раз или напишите на <a href="mailto:hello@dailyplannerai.site">hello@dailyplannerai.site</a>.</p>
     </div>
-    <div data-lang="en" hidden>
+    <div data-lang="en">
       <h1>Unsubscribe from Daily e&#8209;mails</h1>
       <p data-state="ask">We will not write to this address again, not even about the launch.</p>
       <p data-state="done" hidden>Done, you are unsubscribed. If you change your mind, just sign up on the <a href="./">main page</a> again.</p>
@@ -40,7 +40,7 @@
     </div>
 
     <button class="btn" type="button" data-unsubscribe-button>
-      <span data-lang="ru">Отписаться</span><span data-lang="en" hidden>Unsubscribe</span>
+      <span data-lang="ru" hidden>Отписаться</span><span data-lang="en">Unsubscribe</span>
     </button>
   </main>
 </body>

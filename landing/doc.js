@@ -5,12 +5,12 @@
   function initialLang() {
     const fromUrl = new URLSearchParams(location.search).get('lang');
     if (fromUrl === 'en' || fromUrl === 'ru') return fromUrl;
+    // Only a language the visitor picked with the button; English for everyone else.
     try {
-      const saved = localStorage.getItem('daily-lang');
+      const saved = localStorage.getItem('daily-lang-choice');
       if (saved === 'en' || saved === 'ru') return saved;
     } catch (_) {}
-    const prefs = navigator.languages || [navigator.language || 'ru'];
-    return prefs.some((l) => /^(ru|uk|be|kk)\b/i.test(l)) ? 'ru' : 'en';
+    return 'en';
   }
 
   const TITLES = {
@@ -29,10 +29,12 @@
     document.querySelectorAll('[data-lang]').forEach((el) => { el.hidden = el.dataset.lang !== lang; });
     toggle.textContent = lang === 'en' ? 'RU' : 'EN';
     toggle.setAttribute('aria-label', lang === 'en' ? 'Переключить на русский' : 'Switch to English');
-    try { localStorage.setItem('daily-lang', lang); } catch (_) {}
     showState(state);
   }
-  toggle.addEventListener('click', () => applyLang(lang === 'en' ? 'ru' : 'en'));
+  toggle.addEventListener('click', () => {
+    applyLang(lang === 'en' ? 'ru' : 'en');
+    try { localStorage.setItem('daily-lang-choice', lang); } catch (_) {}
+  });
 
   // ---------------------------------------------------------------- unsubscribe
   const main = document.querySelector('[data-unsubscribe]');

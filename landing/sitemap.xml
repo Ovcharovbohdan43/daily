@@ -2,24 +2,24 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://dailyplannerai.site/</loc>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/"/>
   </url>
   <url>
-    <loc>https://dailyplannerai.site/?lang=en</loc>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/?lang=en"/>
+    <loc>https://dailyplannerai.site/?lang=ru</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/"/>
   </url>
   <url>
     <loc>https://dailyplannerai.site/privacy.html</loc>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/privacy.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/privacy.html?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/privacy.html?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/privacy.html"/>
   </url>
   <url>
     <loc>https://dailyplannerai.site/support.html</loc>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/support.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/support.html?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/support.html?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/support.html"/>
   </url>
 </urlset>
