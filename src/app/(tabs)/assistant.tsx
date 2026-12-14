@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent } from 'react-native';
 import Animated, {
   Easing,
@@ -118,11 +118,24 @@ function AssistantScreen() {
   const liftStyle = useKeyboardLift(boxBottom);
   useEffect(() => {
     void loadChat();
-    // First visit: explain who Daily is before the first chat.
-    isAssistantIntroSeen()
-      .then((seen) => !seen && router.push('/assistant-intro'))
-      .catch(() => {});
   }, []);
+  // First visit: explain who Daily is before the first chat. On focus, not on mount: native tabs
+  // mount every tab at launch, so a mount effect would open the intro right after onboarding.
+  const introOpening = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (introOpening.current) return;
+      introOpening.current = true;
+      isAssistantIntroSeen()
+        .then((seen) => {
+          if (!seen) router.push('/assistant-intro');
+        })
+        .catch(() => {})
+        .finally(() => {
+          introOpening.current = false;
+        });
+    }, []),
+  );
   const measure = () => {
     box.current?.measureInWindow((_x, y, _w, h) => {
       boxBottom.current = y + h;
