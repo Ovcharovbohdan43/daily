@@ -11,6 +11,10 @@ verify_jwt = false
 [functions.whoami]
 verify_jwt = false
 
+[functions.support]
+# Signed-in or not: the function reads the token itself when there is one.
+verify_jwt = false
+
 [functions.chat]
 # The function checks the user's token itself.
 verify_jwt = false

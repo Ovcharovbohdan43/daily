@@ -216,8 +216,6 @@ export default function SettingsScreen() {
             valueColor={permission === 'granted' ? 'success' : 'danger'}
             onPress={permission === 'granted' ? undefined : onPermission}
           />
-          <Row icon="paperplane.fill" label={t.settings.test} onPress={sendTest} />
-          <Row icon="arrow.clockwise" label={t.settings.resync} onPress={resync} />
         </View>
 
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
@@ -267,8 +265,11 @@ export default function SettingsScreen() {
           {t.settings.templates}
         </AppText>
         <View style={[styles.card, { backgroundColor: theme.surface }]}>
-          {(templates ?? []).map((tpl) => (
-            <View key={tpl.id} style={styles.row}>
+          {(templates ?? []).map((tpl, i) => (
+            <Pressable
+              key={tpl.id}
+              onPress={() => router.push({ pathname: '/template-edit', params: { id: tpl.id } })}
+              style={({ pressed }) => [styles.row, i > 0 && { borderTopColor: theme.border, borderTopWidth: StyleSheet.hairlineWidth }, { opacity: pressed ? 0.6 : 1 }]}>
               <Icon name="doc.on.clipboard" size={18} color="accent" />
               <View style={styles.flex}>
                 <AppText>{tpl.name}</AppText>
@@ -287,13 +288,14 @@ export default function SettingsScreen() {
                 }>
                 <Icon name="trash" size={16} color="danger" />
               </Pressable>
-            </View>
+            </Pressable>
           ))}
-          {templates && templates.length === 0 ? (
-            <View style={styles.row}>
-              <AppText color="textSecondary">{t.settings.noTemplates}</AppText>
-            </View>
-          ) : null}
+          <Pressable
+            onPress={() => router.push('/template-edit')}
+            style={({ pressed }) => [styles.row, (templates?.length ?? 0) > 0 && { borderTopColor: theme.border, borderTopWidth: StyleSheet.hairlineWidth }, { opacity: pressed ? 0.6 : 1 }]}>
+            <Icon name="plus" size={18} color="accent" />
+            <AppText color="accent">{t.settings.newTemplate}</AppText>
+          </Pressable>
         </View>
         <AppText variant="caption" color="textSecondary" style={styles.note}>
           {t.settings.templatesHint}
@@ -343,6 +345,8 @@ export default function SettingsScreen() {
               <Row icon="sun.horizon.fill" label="Открыть утреннюю сводку" onPress={() => router.push('/morning')} />
               <Row icon="moon.stars.fill" label="Открыть вечерний отчёт" onPress={() => router.push('/evening')} />
               <Row icon="creditcard.fill" label="Открыть экран оплаты" onPress={() => router.push('/paywall')} />
+              <Row icon="paperplane.fill" label={t.settings.test} onPress={sendTest} />
+              <Row icon="arrow.clockwise" label={t.settings.resync} onPress={resync} />
             </View>
           </>
         ) : null}
@@ -382,6 +386,29 @@ export default function SettingsScreen() {
         </AppText>
 
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
+          {t.settings.urgentTitle}
+        </AppText>
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <View style={styles.row}>
+            <Icon name="moon.stars.fill" size={20} color="accent" />
+            <AppText style={styles.flex}>{t.settings.urgentToggle}</AppText>
+            <Switch
+              value={digest?.timeSensitive !== false}
+              disabled={!digest}
+              onValueChange={(v) => {
+                if (digest) updateDigest({ ...digest, timeSensitive: v });
+              }}
+            />
+          </View>
+        </View>
+        <AppText variant="caption" color="textSecondary" style={styles.note}>
+          {t.settings.urgentHint}
+        </AppText>
+
+        {/* Development builds only: the iOS notification queue is a debugging aid, not a setting. */}
+        {__DEV__ ? (
+          <>
+        <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
           {t.settings.queue(queue.length, IOS_LIMIT)}
         </AppText>
         <AppText variant="caption" color="textSecondary" style={styles.note}>
@@ -405,6 +432,8 @@ export default function SettingsScreen() {
             ))
           )}
         </View>
+          </>
+        ) : null}
 
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
           {t.about.section}
@@ -419,6 +448,7 @@ export default function SettingsScreen() {
           {PRIVACY_URL ? (
             <Row icon="lock.shield.fill" label={t.about.privacy} onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)} />
           ) : null}
+          <Row icon="envelope.fill" label={t.about.contact} onPress={() => router.push('/support')} />
           {SUPPORT_URL ? (
             <Row icon="questionmark.circle.fill" label={t.about.support} onPress={() => void WebBrowser.openBrowserAsync(SUPPORT_URL)} />
           ) : null}
@@ -438,7 +468,7 @@ export default function SettingsScreen() {
 
 async function loadDiagnostics() {
   const permission = await getPermission();
-  const all = await Notifications.getAllScheduledNotificationsAsync();
+  const all = __DEV__ ? await Notifications.getAllScheduledNotificationsAsync() : [];
   return { permission, queue: all.sort((a, b) => triggerTime(a) - triggerTime(b)) };
 }
 

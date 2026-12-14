@@ -2,7 +2,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 
 import { adminClient, isEvalRequest, json, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
 import { available, CREDIT_MICROS, modelCostMicros, PAYWALL_ON, proForAi, spend } from '../_shared/wallet.ts';
-import { SYSTEM_PROMPT, TOOLS } from './prompt.ts';
+import { LOOSE_TOOLS, SYSTEM_PROMPT, TOOLS } from './prompt.ts';
 
 /**
  * Planner chat: one model turn per request. The app owns the conversation and the tasks:
@@ -208,6 +208,28 @@ function invalid(messages: unknown[]): string | null {
   return null;
 }
 
+/**
+ * Set once the API has rejected the strict tool grammar as too large (see the note above TOOLS):
+ * from then on this instance sends the tools without strict, so no user is left without an answer.
+ */
+let looseTools = false;
+
+function grammarTooLarge(e: unknown): boolean {
+  return e instanceof Anthropic.BadRequestError && /grammar is too large/i.test(e.message);
+}
+
+/** Runs a model call; on the grammar error it switches to LOOSE_TOOLS and tries once more. */
+async function withToolsFallback<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (looseTools || !grammarTooLarge(e)) throw e;
+    console.error('[chat] strict tool grammar too large, retrying without strict');
+    looseTools = true;
+    return await call();
+  }
+}
+
 function params(messages: Anthropic.Beta.BetaMessageParam[], model: string) {
   return {
     model,
@@ -222,7 +244,7 @@ function params(messages: Anthropic.Beta.BetaMessageParam[], model: string) {
     output_config: { effort: EFFORT },
     cache_control: { type: 'ephemeral' as const }, // caches the growing conversation between tool rounds
     system: [{ type: 'text' as const, text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' as const, ttl: PREFIX_TTL } }],
-    tools: TOOLS as unknown as Anthropic.Beta.BetaToolUnion[],
+    tools: (looseTools ? LOOSE_TOOLS : TOOLS) as unknown as Anthropic.Beta.BetaToolUnion[],
     messages,
   };
 }
@@ -314,7 +336,7 @@ Deno.serve(async (req) => {
 
   if (!(req.headers.get('accept') ?? '').includes('text/event-stream')) {
     try {
-      const response = await anthropic.beta.messages.create(params(messages, model));
+      const response = await withToolsFallback(() => anthropic.beta.messages.create(params(messages, model)));
       logUsage(userId, response);
       if (userId) await Promise.all([addUnits(userId, response), charge(response)]);
       return json({ content: response.content, stop_reason: response.stop_reason, remaining, credits });
@@ -329,9 +351,12 @@ Deno.serve(async (req) => {
     async start(controller) {
       const send = (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       try {
-        const stream = anthropic.beta.messages.stream(params(messages, model));
-        stream.on('text', (t) => send('text', { t }));
-        const final = await stream.finalMessage();
+        // The grammar error comes before any text, so a retry never repeats streamed words.
+        const final = await withToolsFallback(() => {
+          const stream = anthropic.beta.messages.stream(params(messages, model));
+          stream.on('text', (t) => send('text', { t }));
+          return stream.finalMessage();
+        });
         logUsage(userId, final);
         if (userId) await Promise.all([addUnits(userId, final), charge(final)]);
         send('done', { content: final.content, stop_reason: final.stop_reason, remaining, credits });

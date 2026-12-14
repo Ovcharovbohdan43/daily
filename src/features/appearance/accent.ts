@@ -20,6 +20,14 @@ export async function setAccent(value: string): Promise<void> {
   await setMeta('accent', value);
 }
 
+/** The chosen accent, null = theme default (for code outside React, such as the widget). */
+export const getAccent = (): string | null => accent;
+
+export function onAccentChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function useAccent(): string | null {
   return useSyncExternalStore(
     (l) => {

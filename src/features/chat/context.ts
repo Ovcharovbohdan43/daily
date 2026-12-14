@@ -61,6 +61,8 @@ export interface TaskView {
   important?: true;
   done?: string;
   checklist?: string;
+  /** find_tasks only: the checklist itself, with ids for update_checklist. */
+  checklist_items?: { id: string; text: string; done: boolean }[];
   /** For a repeating task found by date range: its occurrences inside the range. */
   occurrences?: string[];
   /** Repeating task: the next time it fires; «series ended» when there is none. */
@@ -105,6 +107,20 @@ function line(t: Task, at: number, listName: (id: string) => string): string {
 const MAX_LINES = 45;
 
 /**
+ * The language of what the user typed, by script: Cyrillic is Russian, Latin is English. The model
+ * otherwise drifts to the language of <context> (Russian list names and tasks) and answers an English
+ * question in Russian. Null when there are no letters or both scripts are close (then the model decides).
+ */
+export function replyLanguage(typed: string): 'Russian' | 'English' | null {
+  const cyr = (typed.match(/[\u0400-\u04FF]/g) ?? []).length;
+  const lat = (typed.match(/[A-Za-z]/g) ?? []).length;
+  if (cyr === 0 && lat === 0) return null;
+  if (cyr >= lat * 2) return 'Russian';
+  if (lat >= cyr * 2) return 'English';
+  return null;
+}
+
+/**
  * The <context> block that opens every user message: time, lists, and the open tasks a person
  * usually asks about (overdue, today, next 7 days). Anything else the model fetches with find_tasks.
  * When the agenda equals `previousAgenda` (nothing changed since the last message), only the time is
@@ -119,6 +135,8 @@ export function buildChatContext(
   timezone = 'local',
   previousAgenda: string | null = null,
   memoryCount: number | null = null,
+  doneToday: string[] | null = null,
+  typed: string | null = null,
 ): { text: string; agenda: string } {
   const listName = (id: string) => lists.find((l) => l.id === id)?.name ?? id;
   const today0 = startOfDay(now).getTime();
@@ -155,9 +173,15 @@ export function buildChatContext(
   section('Today', today);
   section('Next 7 days', week.map(([, l]) => l));
   out.push(`Open tasks without a time: ${noTime}${noTime ? ' (use find_tasks to see them)' : ''}`);
+  if (doneToday != null) {
+    const shown = doneToday.slice(0, 8).map((t) => `«${t.slice(0, 80)}»`);
+    out.push(`Done today: ${doneToday.length}${shown.length ? ` (${shown.join(', ')}${doneToday.length > shown.length ? ', …' : ''})` : ''}`);
+  }
   if (memoryCount != null) out.push(`Memory: ${memoryCount} saved fact${memoryCount === 1 ? '' : 's'}${memoryCount ? ' (use recall to look them up)' : ''}`);
   const agenda = out.join('\n');
-  const head = `<context>\nNow: ${stampWithDay(now)}, timezone ${timezone}`;
+  const lang = typed ? replyLanguage(typed) : null;
+  // In the head, not the agenda: it changes with every message without resending the task list.
+  const head = `<context>\nNow: ${stampWithDay(now)}, timezone ${timezone}${lang ? `\nThe user wrote in ${lang}: reply in ${lang}.` : ''}`;
   const text =
     agenda === previousAgenda
       ? `${head}\nLists and tasks unchanged since the previous <context>.\n</context>`

@@ -60,10 +60,11 @@ Authentication → Providers → Apple: включить, в **Client IDs** до
 - **Identifiers → User ID**: App Functionality (аккаунт, RevenueCat).
 - **Purchases → Purchase History**: App Functionality (подписка).
 - **User Content → Audio Data**: App Functionality (диктовка; не хранится).
-- **User Content → Other User Content** (текст запросов, задачи для ответа): App Functionality (ассистент; не хранится).
+- **User Content → Other User Content** (текст запросов, задачи для ответа; при включённой синхронизации задачи, списки, чек-листы, дневник, шаблоны и память хранятся на сервере): App Functionality.
+- **User Content → Photos or Videos**: НЕ отмечать: фото не покидают телефон (синхронизация их не передаёт).
 - **Usage Data → Product Interaction**: App Functionality (счётчики ИИ-запросов для лимитов).
 
-Tracking: **No**. Задачи, фото и память лежат только на телефоне и в ярлык не попадают.
+Tracking: **No**. Без синхронизации задачи, фото и память лежат только на телефоне. Синхронизация (Pro) включается вручную, поэтому «Other User Content» отмечен как собираемый.
 
 ### Заметки для ревьюера (App Review Information)
 
@@ -73,13 +74,42 @@ Tracking: **No**. Задачи, фото и память лежат только
   > Daily is a planner. Tasks are stored on the device. The AI assistant and dictation require an
   > account and ask for permission before any data is sent to Anthropic (Claude) and OpenAI (speech
   > recognition); this can be withdrawn in Settings → About → AI features. The demo account has Pro.
+  > Device sync (Pro) is off by default and is turned on in Settings → Account → Sync my devices.
+  > Purchases need an account because AI credits and sync are stored on our server and shared
+  > across the user's devices; Sign in with Apple is offered.
+  > Widgets: Home Screen and Lock Screen («Today», «Quick add»). Siri / Shortcuts: «Add Task» and
+  > «Dictate Task» open the add screen. Share sheet: «Daily» takes text and links.
+  > Reminders use Time Sensitive notifications for the due time only; users can turn this off in
+  > Settings → Focus, or in iOS Settings.
   > Account deletion: Settings → Account → Delete account.
+
+## 5a. Новые функции: что нужно сделать один раз
+
+- **Supabase**: применить миграцию синхронизации `supabase/migrations/20261219120000_sync.sql`
+  (`npx supabase db push`). Без неё переключатель синхронизации покажет ошибку.
+- **Apple Developer**: первая сборка EAS сама зарегистрирует App Group `group.com.dailyplanner.app`,
+  расширения `com.dailyplanner.app.widgets` и `com.dailyplanner.app.share` и права Time Sensitive.
+  Если EAS спросит про App Group или профили для расширений, соглашаться.
+- **Сборка**: виджеты, Siri и «Поделиться» работают только в нативной сборке (не в Expo Go).
+- **Поддержка из приложения** (Настройки → Написать в поддержку):
+  1. `npx supabase db push --remote` (миграция `20261220120000_support.sql`, таблица обращений);
+  2. `npx supabase secrets set RESEND_API_KEY=re_...` (тот же ключ, что в `supabase/.env` для писем входа);
+     по желанию `SUPPORT_TO` (по умолчанию hello@dailyplannerai.site) и `SUPPORT_FROM`;
+  3. `npx supabase functions deploy support`.
+  Письмо приходит с темой `[Daily #НОМЕР] Категория: ...`, кнопка «Ответить» отвечает пользователю.
 
 ## 6. Перед отправкой на ревью
 
 - [ ] Сборка из TestFlight: вход по почте и через Apple, покупка в песочнице, «Восстановить покупки».
 - [ ] Согласие на ИИ появляется перед первым сообщением ассистенту, диктовкой и разбором фразы; «Не сейчас» ничего не отправляет.
 - [ ] Удаление аккаунта работает.
+- [ ] Синхронизация: два устройства с одним аккаунтом Pro; правка на одном появляется на другом;
+      одновременная правка одной задачи оставляет более позднюю; удаление доходит.
+- [ ] Виджет «Сегодня»: задачи видны, галочка отмечает задачу (iOS 17+), после открытия приложения
+      задача выполнена и напоминание о ней снято; «+» и микрофон открывают добавление.
+- [ ] Siri: «Add a task in Daily» и Shortcuts «Dictate Task»; кнопка Action на iPhone 15 Pro+.
+- [ ] «Поделиться» → Daily из Safari и Заметок: текст попадает в поле новой задачи.
+- [ ] Напоминание приходит во время включённого «Фокуса»; переключатель в Настройках это отключает.
 - [ ] Напоминания приходят на закрытое приложение.
 - [ ] Ящик hello@dailyplannerai.site принимает почту.
 - [ ] Иконка: сейчас собрана из маскота (assets/images/icon.png, 1024×1024). Лучше заменить версией от дизайнера в высоком разрешении.

@@ -42,8 +42,33 @@ export async function applyTemplate(taskId: string, t: Template): Promise<void> 
 /** Saves the task's current checklist as a reusable template. */
 export async function saveChecklistAsTemplate(taskId: string, name: string): Promise<boolean> {
   const items = (await listChecklist(taskId)).map((i) => i.text);
-  if (!items.length || !name.trim()) return false;
-  await db.runAsync('INSERT INTO templates (id, name, items, created_at) VALUES (?, ?, ?, ?)', newId(), name.trim(), JSON.stringify(items), Date.now());
+  return (await createTemplate(name, items)) != null;
+}
+
+export async function getTemplate(id: string): Promise<Template | null> {
+  return (await listTemplates()).find((t) => t.id === id) ?? null;
+}
+
+/** Trims items, drops empty ones and caps the sizes the editor and the assistant may send. */
+export function cleanItems(items: readonly string[]): string[] {
+  return items.map((i) => i.trim().slice(0, 300)).filter(Boolean).slice(0, 50);
+}
+
+export async function createTemplate(name: string, items: readonly string[]): Promise<Template | null> {
+  const clean = cleanItems(items);
+  const title = name.trim().slice(0, 100);
+  if (!title || !clean.length) return null;
+  const id = newId();
+  await db.runAsync('INSERT INTO templates (id, name, items, created_at) VALUES (?, ?, ?, ?)', id, title, JSON.stringify(clean), Date.now());
+  emit('tasks:changed');
+  return { id, name: title, items: clean };
+}
+
+export async function updateTemplate(id: string, name: string, items: readonly string[]): Promise<boolean> {
+  const clean = cleanItems(items);
+  const title = name.trim().slice(0, 100);
+  if (!title || !clean.length) return false;
+  await db.runAsync('UPDATE templates SET name = ?, items = ? WHERE id = ?', title, JSON.stringify(clean), id);
   emit('tasks:changed');
   return true;
 }

@@ -2,7 +2,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { router, Stack } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Icon } from '@/components/icon';
@@ -25,9 +25,11 @@ import {
 } from '@/features/account/session';
 import { openCustomerCenter, purchasesAvailable } from '@/features/account/purchases';
 import { syncPurchases, useAiStatus } from '@/features/account/wallet';
+import { disableSync, enableSync, syncNow, useSync } from '@/features/sync/engine';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
+import { formatWhen } from '@/lib/dates';
 import { accountsConfigured } from '@/lib/supabase';
 
 /** Sign in (Apple or e-mail + password) or, when signed in, plan, sign out and delete. */
@@ -324,6 +326,78 @@ function CodeStep({ kind, email, onBack }: { kind: 'confirm' | 'reset'; email: s
   );
 }
 
+/** Sync between devices: a switch, the state of the last run and «Sync now». */
+function SyncCard() {
+  const t = useT();
+  const theme = useTheme();
+  const account = useAccount();
+  const sync = useSync();
+
+  const toggle = (on: boolean) => {
+    const s = tr().sync;
+    if (on) {
+      if (!account.pro) return void router.push('/paywall');
+      Alert.alert(s.enableTitle, s.enableBody, [
+        { text: tr().common.cancel, style: 'cancel' },
+        { text: s.enable, onPress: () => void enableSync() },
+      ]);
+    } else {
+      Alert.alert(s.disableTitle, s.disableBody, [
+        { text: tr().common.cancel, style: 'cancel' },
+        { text: s.disable, style: 'destructive', onPress: () => void disableSync() },
+      ]);
+    }
+  };
+
+  const status = !sync.enabled
+    ? null
+    : sync.phase === 'syncing'
+      ? t.sync.syncing
+      : sync.phase === 'offline'
+        ? t.sync.offline
+        : sync.phase === 'pro_required'
+          ? t.sync.proRequired
+          : sync.phase === 'error'
+            ? t.sync.failed
+            : sync.lastAt
+              ? t.sync.syncedAt(formatWhen(sync.lastAt))
+              : t.sync.never;
+
+  return (
+    <>
+      <View style={[styles.card, { backgroundColor: theme.surface }]}>
+        <View style={styles.row}>
+          <Icon name="arrow.triangle.2.circlepath" size={22} color="accent" />
+          <AppText style={styles.flex}>{t.sync.toggle}</AppText>
+          <Switch value={sync.enabled} onValueChange={toggle} />
+        </View>
+        {sync.enabled ? (
+          <>
+            <View style={[styles.sep, { backgroundColor: theme.border }]} />
+            <Pressable
+              onPress={() => void syncNow()}
+              disabled={sync.phase === 'syncing'}
+              style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+              {sync.phase === 'syncing' ? <ActivityIndicator /> : <Icon name="arrow.clockwise" size={20} color="accent" />}
+              <View style={styles.flex}>
+                <AppText color="accent">{t.sync.now}</AppText>
+                {status ? (
+                  <AppText variant="caption" color={sync.phase === 'error' ? 'danger' : 'textSecondary'}>
+                    {status}
+                  </AppText>
+                ) : null}
+              </View>
+            </Pressable>
+          </>
+        ) : null}
+      </View>
+      <AppText variant="caption" color="textSecondary" style={styles.note}>
+        {t.sync.hint}
+      </AppText>
+    </>
+  );
+}
+
 /** Runs the sign-in chain check and shows each step; a screenshot of it pinpoints the problem. */
 async function runDiagnostics() {
   const lines = await diagnose().catch((e) => [`FAIL  ${String(e)}`]);
@@ -439,6 +513,8 @@ function SignedIn() {
       <AppText variant="caption" color="textSecondary" style={styles.note}>
         {t.account.proHint}
       </AppText>
+
+      <SyncCard />
 
       <View style={[styles.card, { backgroundColor: theme.surface }]}>
         <Pressable onPress={askSignOut} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>

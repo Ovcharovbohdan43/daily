@@ -372,6 +372,28 @@ export async function listDoneToday(now = Date.now()): Promise<Task[]> {
   return rows.map((r) => ({ ...rowToTask(r), doneAt: r.done_at ?? r.completed_at }));
 }
 
+export interface Completion {
+  taskId: string;
+  title: string;
+  list: string;
+  doneAt: number;
+}
+
+/** Every completion in [from, to), oldest first; a repeating task appears once per occurrence done. */
+export async function listCompletions(from: number, to: number, limit = 500): Promise<Completion[]> {
+  const rows = await db.getAllAsync<{ task_id: string; title: string; list: string; done_at: number }>(
+    `SELECT c.task_id, tasks.title, tasks.list, c.done_at
+       FROM completions c JOIN tasks ON tasks.id = c.task_id
+      WHERE c.done_at >= ? AND c.done_at < ? AND tasks.${ALIVE}
+      ORDER BY c.done_at
+      LIMIT ?`,
+    from,
+    to,
+    limit,
+  );
+  return rows.map((r) => ({ taskId: r.task_id, title: r.title, list: r.list, doneAt: r.done_at }));
+}
+
 const UNFINISHED = `${ALIVE} AND done_at IS NULL AND remind_at IS NOT NULL AND remind_at < ?
   AND (snooze_at IS NULL OR snooze_at <= ?)`;
 

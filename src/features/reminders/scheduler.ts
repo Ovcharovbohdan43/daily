@@ -62,6 +62,8 @@ async function doSync(): Promise<void> {
         sound: 'default',
         badge: f.badge,
         categoryIdentifier: TASK_CATEGORY,
+        // Needs the time-sensitive entitlement (app.json); without it iOS delivers as «active».
+        interruptionLevel: f.urgent ? 'timeSensitive' : 'active',
         data: { taskId: f.taskId, fireAt: f.fireAt, dueAt: f.dueAt },
       },
       trigger: dateTrigger(f.fireAt),

@@ -268,5 +268,171 @@
         "не получилось"
       ]
     }
+  },
+  {
+    "name": "checklist: new task with items",
+    "say": "Собери чек-лист для поездки на море в субботу",
+    "expect": {
+      "tools": [
+        "create_task"
+      ],
+      "inputHas": {
+        "create_task": "\"checklist\":\\[\"[^\\]]+\",\"[^\\]]+\""
+      },
+      "toolsNot": [
+        "create_template"
+      ]
+    }
+  },
+  {
+    "name": "checklist: add to existing",
+    "say": "Добавь в чек-лист ремонта: купить краску, валик, плёнку",
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "Ремонт в ванной"
+      }
+    ],
+    "expect": {
+      "toolsAny": [
+        [
+          "add_checklist"
+        ]
+      ],
+      "inputHas": {
+        "add_checklist": "краск"
+      },
+      "toolsNot": [
+        "create_task"
+      ]
+    }
+  },
+  {
+    "name": "checklist: tick items",
+    "say": "В поездке отметь билеты как готово",
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "Поездка в Сочи",
+        "at": "2026-12-12T09:00",
+        "checklist": [
+          {
+            "id": "c1",
+            "text": "Билеты"
+          },
+          {
+            "id": "c2",
+            "text": "Гостиница"
+          }
+        ]
+      }
+    ],
+    "expect": {
+      "tools": [
+        "update_checklist"
+      ],
+      "inputHas": {
+        "update_checklist": "\"mark_done\":\\[\"c1\"\\]"
+      }
+    }
+  },
+  {
+    "name": "checklist: template",
+    "say": "Сделай шаблон чек-листа для отпуска",
+    "expect": {
+      "tools": [
+        "create_template"
+      ],
+      "toolsNot": [
+        "create_task"
+      ]
+    }
+  },
+  {
+    "name": "tasks: brain dump",
+    "say": "Завтра: позвонить маме, купить корм коту и записаться к стоматологу",
+    "expect": {
+      "tools": [
+        "create_task"
+      ],
+      "inputHas": {
+        "create_task": "2026-12-10"
+      },
+      "replyNot": [
+        "не получилось"
+      ],
+      "minCalls": {
+        "create_task": 3
+      }
+    }
+  },
+  {
+    "name": "lists: new list for a task",
+    "say": "Создай список Ремонт и добавь туда задачу купить плитку",
+    "expect": {
+      "tools": [
+        "create_list",
+        "create_task"
+      ],
+      "inputHas": {
+        "create_task": "\"list_id\":\"(list\\d|Ремонт)\""
+      },
+      "toolsNot": [
+        "update_task"
+      ]
+    }
+  },
+  {
+    "name": "journal: write",
+    "say": "Запиши в дневник: сегодня наконец закрыл проект",
+    "expect": {
+      "tools": [
+        "write_journal"
+      ],
+      "inputHas": {
+        "write_journal": "2026-12-09"
+      }
+    }
+  },
+  {
+    "name": "review: week",
+    "say": "Сколько я сделал на этой неделе?",
+    "expect": {
+      "tools": [
+        "done_report"
+      ],
+      "replyHas": [
+        "7"
+      ]
+    }
+  },
+  {
+    "name": "review: today from context",
+    "say": "Что я сегодня сделал?",
+    "expect": {
+      "toolsNot": [
+        "create_task",
+        "update_task",
+        "delete_task"
+      ]
+    }
+  },
+  {
+    "name": "language: english question, russian data",
+    "say": "What do I have today?",
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "Позвонить Ивану",
+        "at": "2026-12-09T16:00"
+      }
+    ],
+    "expect": {
+      "noTools": true,
+      "replyHas": [
+        "\\b(today|you have|at)\\b",
+        "Позвонить Ивану|Ivan"
+      ]
+    }
   }
 ]

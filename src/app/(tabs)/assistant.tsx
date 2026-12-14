@@ -341,13 +341,20 @@ function useKeyboardLift(bottom: { current: number }) {
   return useAnimatedStyle(() => ({ paddingBottom: pad.value }));
 }
 
+/** Four starters that fit the time of day: planning in the morning, a review in the evening. */
+function pickSuggestions(s: ReturnType<typeof useT>['chat']['suggestions'], hour: number): string[] {
+  const first = hour < 12 ? s.plan : hour >= 18 ? s.review : s.today;
+  const second = hour >= 18 ? s.tomorrow : hour < 12 ? s.today : s.overdue;
+  return [first, second, s.checklist, s.memory];
+}
+
 function Intro({ onPick }: { onPick: (text: string) => void }) {
   const t = useT();
   return (
     <Animated.View entering={FadeIn.duration(400)} style={styles.intro}>
       <EmptyState image="chat" compact title={t.chat.emptyTitle} hint={t.chat.emptyHint}>
         <View style={styles.suggestions}>
-          {t.chat.suggestions.map((s) => (
+          {pickSuggestions(t.chat.suggestions, new Date().getHours()).map((s) => (
             <Chip key={s} label={s} onPress={() => onPick(s)} />
           ))}
         </View>
@@ -395,13 +402,30 @@ function Row({ item }: { item: Item }) {
       remembered: 'brain.head.profile',
       memoryUpdated: 'brain.head.profile',
       forgotten: 'brain.head.profile',
+      checklistAdded: 'checklist',
+      templateCreated: 'doc.on.clipboard',
+      checklistUpdated: 'checklist',
+      listCreated: 'folder.fill',
+      journalSaved: 'book.closed.fill',
     }[a.kind] as Parameters<typeof Icon>[0]['name'];
     const openable = !a.undone && a.kind !== 'deleted' && a.kind !== 'forgotten';
     return (
       <Animated.View entering={entering}>
       <Pressable
         disabled={!openable}
-        onPress={() => router.push(a.target === 'memory' ? '/memory' : `/task/${a.taskId}`)}
+        onPress={() =>
+          router.push(
+            a.target === 'memory'
+              ? '/memory'
+              : a.target === 'template'
+                ? { pathname: '/template-edit', params: { id: a.taskId } }
+                : a.target === 'list'
+                  ? `/list/${a.taskId}`
+                  : a.target === 'journal'
+                    ? '/journal'
+                    : `/task/${a.taskId}`,
+          )
+        }
         style={({ pressed }) => [styles.action, { backgroundColor: theme.surfaceMuted, opacity: a.undone ? 0.55 : pressed ? 0.75 : 1 }]}>
         <Icon name={icon} size={20} color={a.kind === 'deleted' || a.kind === 'forgotten' ? 'danger' : a.kind === 'completed' ? 'success' : 'accent'} />
         <View style={styles.flex}>
@@ -462,7 +486,7 @@ function Row({ item }: { item: Item }) {
       <AppText variant="caption" color="danger" style={styles.errorText}>
         {message}
       </AppText>
-      {item.detail && item.code === 'failed' ? (
+      {__DEV__ && item.detail && item.code === 'failed' ? (
         <AppText variant="caption" color="textSecondary" style={styles.errorText} numberOfLines={3}>
           {item.detail}
         </AppText>
