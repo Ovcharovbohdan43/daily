@@ -200,7 +200,7 @@ function SignIn() {
           </AppText>
         </Pressable>
       ) : null}
-      <DiagnoseLink />
+      {__DEV__ ? <DiagnoseLink /> : null}
     </View>
   );
 }
@@ -453,7 +453,7 @@ function SignedIn() {
           </AppText>
         </Pressable>
       </View>
-      <DiagnoseLink />
+      {__DEV__ ? <DiagnoseLink /> : null}
     </View>
   );
 }
