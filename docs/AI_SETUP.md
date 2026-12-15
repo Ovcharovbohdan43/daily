@@ -123,7 +123,7 @@ npx supabase functions deploy parse-tasks --no-verify-jwt --use-api
   In the app: `useAccount().pro`, guard actions with `requirePro(() => ...)` from `features/account/require-pro`.
 - Sign-in methods: e-mail + password (works now; new accounts get a confirmation e-mail with a link),
   Sign in with Apple (code ready; needs the Apple provider enabled in Supabase, client IDs
-  `host.exp.Exponent,com.dailyplanner.app`).
+  `host.exp.Exponent,site.dailyplannerai.app`).
 - Free tier limits: the built-in e-mail sender is rate-limited and custom e-mail templates (6-digit codes)
   need a custom SMTP provider (e.g. Resend). Set it up before inviting other users.
 
@@ -149,7 +149,7 @@ npx supabase functions deploy parse-tasks --no-verify-jwt --use-api
 - Paid Apps Agreement, банковские и налоговые данные должны быть подписаны, иначе товары не загрузятся.
 
 ### 2. RevenueCat
-- Проект, приложение iOS (bundle id `com.dailyplanner.app`), ключ App Store Connect API (In-App Purchase key).
+- Проект, приложение iOS (bundle id `site.dailyplannerai.app`), ключ App Store Connect API (In-App Purchase key).
 - Entitlement `daily_pro`, к нему обе подписки. Offering `default` (current) с пакетами Monthly и Annual.
 - Пакеты кредитов: добавьте товары в RevenueCat как consumable (в offering их класть не нужно,
   приложение запрашивает их по ид-ру).

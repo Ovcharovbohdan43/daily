@@ -69,6 +69,28 @@ export async function available(userId: string, pro: boolean): Promise<number> {
   return Number(data ?? 0);
 }
 
+/**
+ * Free-plan cost cap (migration 20261221120000_ai_free_cap.sql): what one user's free AI calls may
+ * cost us in a UTC month, AI_FREE_MONTHLY_MICROS (default $2). It covers the free daily parses and,
+ * while AI_PAYWALL is off, the assistant. Checked before a call, so the last call may go over it by
+ * the cost of that one call (cents at most).
+ */
+export const FREE_MONTHLY_MICROS = Number(Deno.env.get('AI_FREE_MONTHLY_MICROS') ?? 2_000_000);
+
+/** µ$ left of the free cap this month. Throws when the database is not migrated. */
+export async function freeLeft(userId: string): Promise<number> {
+  const { data, error } = await adminClient().rpc('ai_free_left', { p_user: userId, p_cap: FREE_MONTHLY_MICROS });
+  if (error) throw new Error(`ai_free_left: ${error.message}`);
+  return Number(data ?? 0);
+}
+
+/** Records what a free call cost us. Never throws (the user already got the answer). */
+export async function spendFree(userId: string, micros: number): Promise<void> {
+  if (micros <= 0) return;
+  const { error } = await adminClient().rpc('ai_free_spend', { p_user: userId, p_cost: Math.ceil(micros) });
+  if (error) console.error('[wallet] free spend', error.message);
+}
+
 /** Charges a finished call. Never throws (the user already got the answer); returns µ$ left, or null on error. */
 export async function spend(userId: string, pro: boolean, micros: number): Promise<number | null> {
   if (micros <= 0) return null;
