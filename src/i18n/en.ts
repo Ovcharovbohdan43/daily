@@ -389,6 +389,11 @@ export const en: Dict = {
     s3Body: 'Swipe a task right to complete it and left to snooze it. Every action can be undone.',
     s4Title: 'Turn on notifications',
     s4Body: 'Without them reminders cannot reach you. You can change this later in Settings.',
+    starter: [
+      'Swipe this task right to complete it',
+      'Swipe left to snooze. Any action can be undone',
+      'Hold + and say: “buy milk tomorrow morning”. A tap opens typing',
+    ],
     granted: 'Notifications are on',
   },
   widget: {

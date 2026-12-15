@@ -1,12 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Slides } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
-import { markOnboarded } from '@/features/onboarding/state';
+import { markOnboarded, seedStarterTasks } from '@/features/onboarding/state';
 import { parseQuickInput } from '@/features/quick-add/parse';
 import { requestPermission } from '@/features/reminders';
 import { setMeta } from '@/db/client';
@@ -49,6 +50,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   };
 
   const finish = async () => {
+    await seedStarterTasks(t.onboarding.starter).catch((e) => console.warn('[onboarding] starter tasks', e));
     await markOnboarded();
     await setMeta('asked_notifications', '1');
     onDone();
@@ -142,30 +144,8 @@ function Demo({ kind }: { kind: 'parse' | 'bell' | 'swipe' }) {
   const t = useT();
   const card = [styles.card, { backgroundColor: theme.surface }];
 
-  if (kind === 'parse') {
-    const example = t.onboarding.s1Example;
-    const parsed = parseQuickInput(example);
-    return (
-      <View style={card}>
-        <View style={styles.row}>
-          <Icon name="mic.fill" size={14} color="textSecondary" />
-          <AppText color="textSecondary" style={styles.flex}>
-            {example}
-          </AppText>
-        </View>
-        <View style={[styles.hr, { backgroundColor: theme.border }]} />
-        <AppText variant="bodyStrong">{parsed.title}</AppText>
-        {parsed.remindAt ? (
-          <View style={styles.row}>
-            <Icon name="bell.fill" size={13} color="accent" />
-            <AppText variant="caption" color="accent">
-              {formatWhen(parsed.remindAt)}
-            </AppText>
-          </View>
-        ) : null}
-      </View>
-    );
-  }
+  // Keyed by the phrase: switching the language on the first slide starts typing it afresh.
+  if (kind === 'parse') return <ParseDemo key={t.onboarding.s1Example} />;
 
   if (kind === 'bell') {
     const items: { icon: IconName; text: string }[] = [
@@ -204,6 +184,70 @@ function Demo({ kind }: { kind: 'parse' | 'bell' | 'swipe' }) {
   );
 }
 
+/** Typing speed of the example, ms per letter; how long the parsed task stays before the next round. */
+const TYPE_MS = 55;
+const HOLD_MS = 2600;
+
+/**
+ * The example phrase types itself, then turns into the task it means: title and reminder time.
+ * Loops while the intro is open; with Reduce Motion on it is shown finished and still.
+ */
+function ParseDemo() {
+  const theme = useTheme();
+  const t = useT();
+  const reduce = useReducedMotion();
+  const example = t.onboarding.s1Example;
+  const parsed = parseQuickInput(example);
+  const [typed, setTyped] = useState(reduce ? example.length : 0);
+  const [round, setRound] = useState(0);
+  const done = typed >= example.length;
+
+  useEffect(() => {
+    if (reduce) return;
+    const timer = done
+      ? setTimeout(() => {
+          setTyped(0);
+          setRound((r) => r + 1);
+        }, HOLD_MS)
+      : setTimeout(() => setTyped((n) => n + 1), typed === 0 ? 500 : TYPE_MS);
+    return () => clearTimeout(timer);
+  }, [typed, done, reduce]);
+
+  const result = (
+    <>
+      <AppText variant="bodyStrong">{parsed.title}</AppText>
+      {parsed.remindAt ? (
+        <View style={styles.row}>
+          <Icon name="bell.fill" size={13} color="accent" />
+          <AppText variant="caption" color="accent">
+            {formatWhen(parsed.remindAt)}
+          </AppText>
+        </View>
+      ) : null}
+    </>
+  );
+
+  return (
+    <View style={[styles.card, { backgroundColor: theme.surface }]}>
+      <View style={styles.row}>
+        <Icon name="mic.fill" size={14} color="textSecondary" />
+        <AppText color="textSecondary" style={styles.flex}>
+          {example.slice(0, typed)}
+          {done ? '' : '▍'}
+        </AppText>
+      </View>
+      <View style={[styles.hr, { backgroundColor: theme.border }]} />
+      {/* The result keeps its space while hidden, so the card does not jump when it appears. */}
+      {done ? (
+        <Animated.View key={round} entering={reduce ? undefined : FadeInDown.duration(320)} style={styles.result}>
+          {result}
+        </Animated.View>
+      ) : (
+        <View style={[styles.result, styles.hidden]}>{result}</View>
+      )}
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
@@ -220,6 +264,8 @@ const styles = StyleSheet.create({
   card: { alignSelf: 'stretch', borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.sm, marginTop: Spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
+  result: { gap: Spacing.sm },
+  hidden: { opacity: 0 },
   swipeDemo: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'stretch', marginTop: Spacing.lg, gap: 6 },
   swipeSide: { width: 52, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
   swipeRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.lg, borderRadius: Radius.md },

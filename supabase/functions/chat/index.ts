@@ -1,7 +1,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
 import { adminClient, isEvalRequest, json, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
-import { available, CREDIT_MICROS, modelCostMicros, PAYWALL_ON, proForAi, spend } from '../_shared/wallet.ts';
+import { available, CREDIT_MICROS, freeLeft, modelCostMicros, PAYWALL_ON, proForAi, spend, spendFree } from '../_shared/wallet.ts';
 import { LOOSE_TOOLS, SYSTEM_PROMPT, TOOLS } from './prompt.ts';
 
 /**
@@ -304,10 +304,14 @@ Deno.serve(async (req) => {
   let remaining: number | null = null;
   /** AI credits left after this turn (see _shared/wallet.ts); null for eval requests or when unknown. */
   let credits: number | null = null;
+  /** Paid by us, not by the user: the free plan without credits while AI_PAYWALL is off. Capped monthly. */
+  let free = false;
   if (who) {
     try {
       const left = await available(who.userId, who.pro);
       if (left <= 0 && PAYWALL_ON) return who.pro ? json({ error: 'monthly_limit', credits: 0 }, 429) : json({ error: 'pro_required', credits: 0 }, 402);
+      free = !who.pro && left <= 0;
+      if (free && (await freeLeft(who.userId)) <= 0) return json({ error: 'pro_required', credits: 0 }, 402);
       credits = Math.floor(left / CREDIT_MICROS);
     } catch (e) {
       console.error('[wallet]', e);
@@ -325,6 +329,7 @@ Deno.serve(async (req) => {
   const userId = who?.userId ?? null;
   const charge = async (m: Anthropic.Beta.BetaMessage) => {
     if (!who) return;
+    if (free) return spendFree(who.userId, modelCostMicros(m.model, m.usage));
     const left = await spend(who.userId, who.pro, modelCostMicros(m.model, m.usage));
     if (left != null) credits = Math.floor(left / CREDIT_MICROS);
   };

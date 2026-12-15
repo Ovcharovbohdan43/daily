@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.dailyplanner.app",
+      "bundleIdentifier": "site.dailyplannerai.app",
       "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -20,7 +20,7 @@
       "entitlements": {
         "com.apple.developer.usernotifications.time-sensitive": true,
         "com.apple.security.application-groups": [
-          "group.com.dailyplanner.app"
+          "group.site.dailyplannerai.app"
         ]
       }
     },
@@ -32,7 +32,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.dailyplanner.app",
+      "package": "site.dailyplannerai.app",
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -74,8 +74,8 @@
         {
           "ios": {
             "enabled": true,
-            "appGroupId": "group.com.dailyplanner.app",
-            "extensionBundleIdentifier": "com.dailyplanner.app.share",
+            "appGroupId": "group.site.dailyplannerai.app",
+            "extensionBundleIdentifier": "site.dailyplannerai.app.share",
             "activationRule": {
               "supportsText": true,
               "supportsWebUrlWithMaxCount": 1,
@@ -101,8 +101,8 @@
       [
         "expo-widgets",
         {
-          "groupIdentifier": "group.com.dailyplanner.app",
-          "bundleIdentifier": "com.dailyplanner.app.widgets",
+          "groupIdentifier": "group.site.dailyplannerai.app",
+          "bundleIdentifier": "site.dailyplannerai.app.widgets",
           "widgets": [
             {
               "name": "TodayWidget",

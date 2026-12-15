@@ -1,7 +1,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
 import { adminClient, isEvalRequest, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
-import { available, modelCostMicros, PAYWALL_ON, proForAi, spend, transcriptionCostMicros } from '../_shared/wallet.ts';
+import { available, freeLeft, modelCostMicros, PAYWALL_ON, proForAi, spend, spendFree, transcriptionCostMicros } from '../_shared/wallet.ts';
 import { listsBlock, SYSTEM_PROMPT, type PromptList } from './prompt.ts';
 import { TASKS_SCHEMA } from './schema.ts';
 
@@ -103,6 +103,11 @@ Deno.serve(async (req) => {
         if (!counted) return json({ error: 'daily_limit' }, 429);
         paid = true;
       } else {
+        // A free daily call only while this month's free calls cost us less than the cap.
+        if (counted && (await freeLeft(userId)) <= 0) {
+          await adminClient().rpc('ai_refund', { p_user: userId });
+          counted = false;
+        }
         // Before the paywall the free plan simply stops at its daily number, as it always did.
         if (!counted && !PAYWALL_ON) return json({ error: 'daily_limit' }, 429);
         paid = !counted;
@@ -123,7 +128,9 @@ Deno.serve(async (req) => {
     if (error) console.error('[quota] refund', error.message);
   };
   const charge = async (micros: number) => {
-    if (userId && paid) await spend(userId, pro, micros);
+    if (!userId) return;
+    if (paid) await spend(userId, pro, micros);
+    else if (counted) await spendFree(userId, micros);
   };
 
   // 1. Speech → text
