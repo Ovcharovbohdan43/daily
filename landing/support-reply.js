@@ -93,7 +93,9 @@
     (data.replies || []).forEach((r) => {
       const head = document.createElement('div');
       head.className = 'reply__muted';
-      head.textContent = new Date(r.created_at).toLocaleString('ru-RU') + ' · ' + r.lang.toUpperCase();
+      // Both sides of the conversation: our replies (with their language) and the user's answers by e-mail.
+      const who = r.from === 'user' ? 'Пользователь' : 'Поддержка' + (r.lang ? ', ' + r.lang.toUpperCase() : '');
+      head.textContent = new Date(r.created_at).toLocaleString('ru-RU') + ' · ' + who;
       const p = document.createElement('p');
       p.textContent = r.text;
       list.append(head, p);
