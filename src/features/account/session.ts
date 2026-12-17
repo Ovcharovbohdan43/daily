@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 
 import { getMeta, setMeta } from '@/db/client';
 import { getLang, tr } from '@/i18n';
-import { accountsConfigured, keychainError, SUPABASE_KEY, SUPABASE_URL, supabase } from '@/lib/supabase';
+import { accountsConfigured, keychainError, sessionReadFailed, SUPABASE_KEY, SUPABASE_URL, supabase } from '@/lib/supabase';
 
 import { isProActive } from './pro';
 
@@ -88,8 +88,14 @@ export async function refreshProfile(): Promise<void> {
   }
 }
 
+/** True from the user's own sign-out or account deletion until the next sign-in. */
+let signOutRequested = false;
+/** Whether the current signed-out state comes from the user signing out (not the server ending the session). */
+export const signedOutByUser = () => signOutRequested;
+
 async function applySession(session: Session | null) {
   lastSession = session;
+  if (session) signOutRequested = false;
   if (!session) {
     await setMeta('pro_until', '');
     return set({ status: 'signedOut', userId: null, email: null, proUntil: null });
@@ -99,34 +105,86 @@ async function applySession(session: Session | null) {
   void refreshProfile();
 }
 
+/**
+ * Reads the stored session into the account state. When storage cannot tell (the Keychain refused,
+ * e.g. iOS started the app in the background with the phone locked) the state stays as it is, and
+ * the read is tried again: when the app comes to the front, then a few times a second apart.
+ * Only after that many failures while in front is the user taken as signed out.
+ */
+const RESTORE_TRIES = 5;
+let restoreFailures = 0;
+let restoreTimer: ReturnType<typeof setTimeout> | null = null;
+let restoring = false;
+
+let restoreAgain = false;
+
+async function restoreSession(): Promise<void> {
+  if (restoring) {
+    restoreAgain = true;
+    return;
+  }
+  restoring = true;
+  restoreAgain = false;
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session || !sessionReadFailed()) {
+      restoreFailures = 0;
+      // Already applied by an auth event meanwhile: nothing to do.
+      if (state.status !== 'loading' && data.session?.user.id === state.userId) return;
+      return await applySession(data.session);
+    }
+    if (AppState.currentState !== 'active') return; // tried again on 'active'
+    restoreFailures += 1;
+    if (restoreFailures >= RESTORE_TRIES) {
+      restoreFailures = 0;
+      return await applySession(null);
+    }
+    if (restoreTimer) clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(() => void restoreSession(), 1000);
+  } finally {
+    restoring = false;
+    if (restoreAgain && state.status === 'loading') void restoreSession();
+  }
+}
+
 let started = false;
 /** Call once at startup: restores the session from the Keychain and follows sign-in changes. */
 export function startAccount(): void {
   if (started) return;
   started = true;
   if (!accountsConfigured) return set({ status: 'signedOut' });
-  supabase.auth.getSession().then(({ data }) => applySession(data.session));
-  // Pro granted on the server shows up as soon as the user comes back to the app.
+  void restoreSession();
   AppState.addEventListener('change', (s) => {
-    if (s === 'active') void refreshProfile();
+    if (s !== 'active') return;
+    // Still unknown from a background start: read again now that the phone is in use.
+    if (state.status === 'loading') void restoreSession();
+    // Pro granted on the server shows up as soon as the user comes back to the app.
+    else void refreshProfile();
   });
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'INITIAL_SESSION') return;
+    // Keep the newest tokens in memory, refreshes included.
+    if (session) lastSession = session;
     // Token refreshes keep the same user: skip the profile round-trip.
     if (event === 'TOKEN_REFRESHED' && session?.user.id === state.userId) return;
     void applySession(session);
   });
 }
 
-/** Access token for our own server functions, or null when signed out. Refreshes it if it has expired. */
+/**
+ * Access token for our own server functions, or null when signed out. Refreshes it if it has expired.
+ * The in-memory session is only a fallback for a token that is still valid: it is never used to
+ * refresh, since its refresh token may already be spent, and the server answers a spent one by
+ * ending the session.
+ */
 export async function accessToken(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
-  let session = data.session ?? lastSession;
-  if (session?.expires_at && session.expires_at * 1000 < Date.now() + 30_000) {
-    const { data: refreshed } = await supabase.auth.refreshSession(session);
-    session = refreshed.session ?? null;
-  }
-  return session?.access_token ?? null;
+  const stored = data.session;
+  const soon = (s: Session) => !!s.expires_at && s.expires_at * 1000 < Date.now() + 30_000;
+  if (!stored) return lastSession && !soon(lastSession) ? lastSession.access_token : null;
+  if (!soon(stored)) return stored.access_token;
+  const { data: refreshed } = await supabase.auth.refreshSession(stored);
+  return refreshed.session?.access_token ?? null;
 }
 
 /** Step-by-step check of the sign-in chain, for the «Проверить соединение» button. */
@@ -261,6 +319,7 @@ export async function resetWithCode(email: string, code: string, password: strin
 }
 
 export async function signOut(): Promise<void> {
+  signOutRequested = true;
   await supabase.auth.signOut();
 }
 
@@ -288,5 +347,6 @@ export async function deleteAccount(): Promise<void> {
     console.warn('[account] delete failed', detail);
     throw new AccountError([tr().account.errors.deleteFailed, detail].filter(Boolean).join('\n\n'));
   }
+  signOutRequested = true;
   await supabase.auth.signOut({ scope: 'local' });
 }

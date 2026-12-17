@@ -8,6 +8,6 @@
  */
 window.DAILY_CONFIG = {
   waitlistUrl: 'https://pcrlfulofryrayvywbzl.supabase.co/functions/v1/waitlist',
-  showCountFrom: 100,
+  showCountFrom: 0, // the forms are for Android only now: a total with iPhone sign-ups would mislead
   proPrice: null,
 };
