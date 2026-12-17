@@ -5,7 +5,7 @@ const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 export const en: Dict = {
   locale: 'en-US',
   launch: { name: 'Daily' },
-  fab: { holdHint: 'Hold for 2 seconds to dictate' },
+  fab: { holdHint: 'Hold for a second to dictate' },
   common: {
     cancel: 'Cancel',
     done: 'Done',
@@ -222,7 +222,7 @@ export const en: Dict = {
     titlePreview: (t: string) => `Title: "${t}"`,
     important: 'Important',
     template: 'Template',
-    tip: 'Hold «+» for 2 seconds to start a voice note right away. I understand "tomorrow at 3pm", "in 2 hours", "on Friday", "March 15", "every Monday at 10", "remind me a day before", "#work"',
+    tip: 'Hold «+» for a second to start a voice note right away. I understand "tomorrow at 3pm", "in 2 hours", "on Friday", "March 15", "every Monday at 10", "remind me a day before", "#work"',
   },
   task: {
     title: 'Task',
@@ -786,7 +786,9 @@ export const en: Dict = {
   },
   support: {
     title: 'Support',
-    intro: 'Describe your question or problem. We reply by e-mail, usually within one or two business days.',
+    heroTitle: 'How can we help?',
+    replyTime: 'We usually reply within 1–2 business days',
+    intro: 'Tell us what happened or what you would like to know. We reply by e-mail.',
     topic: 'Topic',
     categories: { question: 'Question', bug: 'Bug', idea: 'Idea', billing: 'Billing and Pro', account: 'Account' },
     message: 'Message',
@@ -799,12 +801,14 @@ export const en: Dict = {
     },
     replyTo: 'Reply to',
     details: 'Attach device details',
+    detailsHint: 'Helps us find the cause faster',
     showDetails: 'Show what will be sent',
     hideDetails: 'Hide',
     privacy: 'Device details: app and iOS version, phone model, language, time zone, Pro and sync status. Your tasks and notes are not sent.',
     send: 'Send',
     sentTitle: 'Sent',
-    sentBody: (ticket: string, email: string) => `Ticket number: ${ticket}. We will reply to ${email}.`,
+    sentReply: (email: string) => `Thanks for writing. We will reply to ${email}.`,
+    ticketLabel: 'Ticket number',
     failedTitle: 'Could not send',
     errors: {
       offline: 'No internet connection. Check it and try again.',
