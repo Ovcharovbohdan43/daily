@@ -114,6 +114,22 @@ p { margin: 0; }
 
 .eyebrow--pill { color: var(--pink-deep); background: #fff; padding: 6px 12px; border-radius: 999px; box-shadow: var(--shadow); }
 
+/* ---------- App Store button + the Android sign-up under it ---------- */
+.get { display: grid; gap: 10px; justify-items: start; }
+.btn--store { min-height: 60px; padding: 0 28px; border-radius: 18px; font-size: 18px; background: var(--ink); box-shadow: 0 10px 26px rgba(28, 28, 30, 0.28); }
+.btn--store:hover { background: #000; box-shadow: 0 14px 30px rgba(28, 28, 30, 0.34); }
+.btn__icon { flex: none; }
+.get__note { font-size: 14px; color: var(--muted); }
+.android { width: min(520px, 100%); }
+.android summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--pink-deep); }
+.android summary::-webkit-details-marker { display: none; }
+.android summary::after { content: '+'; font-size: 18px; line-height: 1; transition: transform 0.2s ease; }
+.android[open] summary::after { transform: rotate(45deg); }
+.android[open] summary { margin-bottom: 10px; }
+.android summary:focus-visible { outline: 3px solid rgba(247, 72, 122, 0.35); outline-offset: 4px; border-radius: 6px; }
+.faq details p a { color: var(--pink-deep); font-weight: 600; }
+@media (max-width: 520px) { .btn--store { width: 100%; } .get { justify-items: stretch; width: 100%; } }
+
 /* ---------- waitlist form ---------- */
 .join { width: min(520px, 100%); display: grid; gap: 10px; }
 .join__row { display: flex; gap: 8px; padding: 6px; background: #fff; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(120, 80, 40, 0.12); }

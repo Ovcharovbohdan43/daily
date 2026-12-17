@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Daily: the planner with an assistant</title>
-  <meta name="description" content="Write tasks in plain words: Daily works out the date, time and repeat and reminds you on time. The assistant plans your day and remembers what matters. Join the waitlist.">
+  <meta name="description" content="Write tasks in plain words: Daily works out the date, time and repeat and reminds you on time. The assistant plans your day and remembers what matters. Free on the App Store for iPhone.">
   <meta name="theme-color" content="#F7487A">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Daily: the planner with an assistant">
-  <meta property="og:description" content="Say “call John tomorrow at 3pm” and Daily gets it. Join the waitlist.">
+  <meta property="og:description" content="Say “call John tomorrow at 3pm” and Daily gets it. Free on the App Store.">
   <meta property="og:image" content="https://dailyplannerai.site/assets/img/og.jpg">
   <meta property="og:url" content="https://dailyplannerai.site/">
   <meta name="twitter:card" content="summary_large_image">
@@ -58,7 +58,7 @@
       </nav>
       <div class="nav__end">
         <button class="lang" type="button" data-lang-toggle aria-label="Switch to English">EN</button>
-        <a class="btn btn--small" href="#join" data-i18n="navCta">В лист ожидания</a>
+        <a class="btn btn--small" href="https://apps.apple.com/app/id6847785648" rel="noopener" data-i18n="navCta">Скачать</a>
       </div>
     </div>
   </header>
@@ -68,25 +68,28 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="wrap hero__grid">
       <div class="hero__content">
-        <p class="eyebrow eyebrow--pill"><span data-i18n="heroEyebrow">Скоро в App Store</span></p>
+        <p class="eyebrow eyebrow--pill"><span data-i18n="heroEyebrow">Уже в App Store</span></p>
         <h1 id="hero-title" data-i18n="heroTitle">Ежедневник, который понимает <em>с&nbsp;полуслова</em></h1>
         <p class="hero__lead" data-i18n="heroLead">Скажите «позвонить Ивану завтра в&nbsp;15», и&nbsp;Daily сам разберёт дату, время и&nbsp;повтор. А&nbsp;потом напомнит, хоть через год.</p>
-        <form class="join" data-waitlist="hero" novalidate>
-          <div class="join__row">
-            <label class="sr" for="hero-email" data-i18n="emailLabel">Ваша почта</label>
-            <input id="hero-email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" data-i18n-attr="placeholder:emailPlaceholder">
-            <button class="btn" type="submit"><span data-i18n="joinCta">Хочу первым</span></button>
+        <div class="get">
+            <a class="btn btn--store" href="https://apps.apple.com/app/id6847785648" rel="noopener"><svg class="btn__icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3zM5 19h14v2H5z"/></svg><span data-i18n="storeCta">Скачать в App Store</span></a>
+            <p class="get__note" data-i18n="storeNote">Бесплатно для iPhone. Pro можно подключить в приложении.</p>
           </div>
-          <fieldset class="join__platform">
-            <legend class="sr" data-i18n="platformLabel">Телефон</legend>
-            <label><input type="radio" name="platform" value="ios" checked> iPhone</label>
-            <label><input type="radio" name="platform" value="android"> Android</label>
-          </fieldset>
-          <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
-          <p class="join__note" data-i18n="joinNote">Одно письмо в день запуска, без спама и с отпиской в один клик. Нажимая кнопку, вы соглашаетесь с <a href="privacy.html">политикой конфиденциальности</a>.</p>
-          <p class="join__count" data-count hidden></p>
-          <p class="join__status" role="status" aria-live="polite"></p>
-        </form>
+          <details class="android">
+            <summary data-i18n="androidAsk">На Android? Напишем, когда выйдет</summary>
+            <form class="join join--android" data-waitlist="hero-android" novalidate>
+              <input type="hidden" name="platform" value="android">
+              <div class="join__row">
+                <label class="sr" for="hero-email" data-i18n="emailLabel">Ваша почта</label>
+                <input id="hero-email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" data-i18n-attr="placeholder:emailPlaceholder">
+                <button class="btn" type="submit"><span data-i18n="joinCta">Сообщить мне</span></button>
+              </div>
+              <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+              <p class="join__note" data-i18n="joinNote">Одно письмо, когда выйдет версия для Android, с отпиской в один клик. Нажимая кнопку, вы соглашаетесь с <a href="privacy.html">политикой конфиденциальности</a>.</p>
+              <p class="join__count" data-count hidden></p>
+              <p class="join__status" role="status" aria-live="polite"></p>
+            </form>
+          </details>
       </div>
       <div class="hero__art">
         <!-- The illustration, played as a short scene (main.js + hero-scene.js) that ends on this exact picture.
@@ -222,7 +225,7 @@
       <div class="wrap">
         <p class="eyebrow center" data-i18n="plEyebrow">Тарифы</p>
         <h2 id="plans-title" class="center" data-i18n="plTitle">Бесплатно для каждого дня</h2>
-        <p class="center muted" data-i18n="plLead">Цены объявим к запуску. Участники листа ожидания узнают первыми.</p>
+        <p class="center muted" data-i18n="plLead">Daily бесплатный. Pro подключается в приложении, цену видно перед покупкой.</p>
         <div class="plans__row">
           <article class="plan">
             <img src="assets/img/free.webp" data-scene="free" alt="" width="480" height="436" loading="lazy">
@@ -263,16 +266,16 @@
     <section class="faq wrap" id="faq" aria-labelledby="faq-title">
       <h2 id="faq-title" class="center" data-i18n="faqTitle">Вопросы</h2>
       <details>
-        <summary data-i18n="q1">Когда выйдет Daily?</summary>
-        <p data-i18n="a1">Сначала на iPhone. Дату объявим участникам листа ожидания, письмо придёт в день запуска.</p>
+        <summary data-i18n="q1">Где скачать Daily?</summary>
+        <p data-i18n="a1">Уже вышел на iPhone: <a href="https://apps.apple.com/app/id6847785648" rel="noopener">скачать в App Store</a>. В некоторых странах ЕС появится чуть позже.</p>
       </details>
       <details>
         <summary data-i18n="q2">А на Android?</summary>
-        <p data-i18n="a2">Работаем над этим. Выберите Android в форме, так мы поймём, сколько вас ждёт.</p>
+        <p data-i18n="a2">Работаем над этим. Оставьте почту в форме «На Android?», и мы напишем, когда выйдет.</p>
       </details>
       <details>
         <summary data-i18n="q3">Сколько это стоит?</summary>
-        <p data-i18n="a3">Основное бесплатно. Pro открывает ассистента и диктовку без дневного лимита. Цены будут к запуску.</p>
+        <p data-i18n="a3">Основное бесплатно. Pro открывает ассистента и диктовку без дневного лимита, цену видно в приложении перед покупкой.</p>
       </details>
       <details>
         <summary data-i18n="q4">На каких языках?</summary>
@@ -280,7 +283,7 @@
       </details>
       <details>
         <summary data-i18n="q5">Что вы сделаете с моей почтой?</summary>
-        <p data-i18n="a5">Напишем, когда Daily выйдет. Больше ничего: почту не передаём и не продаём. Отписаться можно в любой момент.</p>
+        <p data-i18n="a5">Напишем, когда выйдет версия для Android. Больше ничего: почту не передаём и не продаём. Отписаться можно в любой момент.</p>
       </details>
     </section>
 
@@ -289,24 +292,27 @@
       <div class="wrap final__row">
         <img class="final__dog" src="assets/img/mail.webp" data-scene="mail" alt="" width="440" height="392" loading="lazy">
         <div class="final__text">
-          <h2 id="join-title" data-i18n="finalTitle">Дейли уже несёт письмо</h2>
-          <p data-i18n="finalBody">Оставьте почту, и в день запуска оно будет у вас.</p>
-          <form class="join join--light" data-waitlist="footer" novalidate>
-            <div class="join__row">
-              <label class="sr" for="final-email" data-i18n="emailLabel">Ваша почта</label>
-              <input id="final-email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" data-i18n-attr="placeholder:emailPlaceholder">
-              <button class="btn" type="submit"><span data-i18n="joinCta">Хочу первым</span></button>
-            </div>
-            <fieldset class="join__platform">
-              <legend class="sr" data-i18n="platformLabel">Телефон</legend>
-              <label><input type="radio" name="platform" value="ios" checked> iPhone</label>
-              <label><input type="radio" name="platform" value="android"> Android</label>
-            </fieldset>
-            <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
-            <p class="join__note" data-i18n="joinNote">Одно письмо в день запуска, без спама и с отпиской в один клик. Нажимая кнопку, вы соглашаетесь с <a href="privacy.html">политикой конфиденциальности</a>.</p>
-            <p class="join__count" data-count hidden></p>
-            <p class="join__status" role="status" aria-live="polite"></p>
-          </form>
+          <h2 id="join-title" data-i18n="finalTitle">Дейли уже ждёт вас</h2>
+          <p data-i18n="finalBody">Скачайте Daily и запишите первое дело своими словами.</p>
+          <div class="get">
+            <a class="btn btn--store" href="https://apps.apple.com/app/id6847785648" rel="noopener"><svg class="btn__icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3zM5 19h14v2H5z"/></svg><span data-i18n="storeCta">Скачать в App Store</span></a>
+            <p class="get__note" data-i18n="storeNote">Бесплатно для iPhone. Pro можно подключить в приложении.</p>
+          </div>
+          <details class="android">
+            <summary data-i18n="androidAsk">На Android? Напишем, когда выйдет</summary>
+            <form class="join join--light join--android" data-waitlist="footer-android" novalidate>
+              <input type="hidden" name="platform" value="android">
+              <div class="join__row">
+                <label class="sr" for="final-email" data-i18n="emailLabel">Ваша почта</label>
+                <input id="final-email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@example.com" data-i18n-attr="placeholder:emailPlaceholder">
+                <button class="btn" type="submit"><span data-i18n="joinCta">Сообщить мне</span></button>
+              </div>
+              <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+              <p class="join__note" data-i18n="joinNote">Одно письмо, когда выйдет версия для Android, с отпиской в один клик. Нажимая кнопку, вы соглашаетесь с <a href="privacy.html">политикой конфиденциальности</a>.</p>
+              <p class="join__count" data-count hidden></p>
+              <p class="join__status" role="status" aria-live="polite"></p>
+            </form>
+          </details>
         </div>
       </div>
     </section>
