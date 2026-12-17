@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { getMeta, setMeta } from '@/db/client';
 import { noteCreditsLeft } from '@/features/account/wallet';
 import { hasAiConsent } from '@/features/ai/consent';
-import { accessToken, getAccount, onAccountChange } from '@/features/account/session';
+import { accessToken, getAccount, onAccountChange, signedOutByUser } from '@/features/account/session';
 import { listLists } from '@/features/lists/repository';
 import { countMemories, purgeDeletedMemories } from '@/features/memory/repository';
 import { listAllOpen, listDoneToday } from '@/features/tasks/repository';
@@ -105,7 +105,7 @@ function scheduleSave() {
   if (!loaded) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const data = state.messages.length ? JSON.stringify({ v: 1, messages: state.messages, actions: state.actions, lastAgenda, lastAt }) : '';
+    const data = state.messages.length ? JSON.stringify({ v: 1, user: chatUser, messages: state.messages, actions: state.actions, lastAgenda, lastAt }) : '';
     setMeta(STORE_KEY, data).catch((e) => console.warn('[chat] save', e));
   }, 600);
 }
@@ -117,8 +117,13 @@ export async function loadChat(): Promise<void> {
   try {
     const raw = await getMeta(STORE_KEY);
     if (!raw || state.messages.length) return;
-    const data = JSON.parse(raw) as { v?: number; messages?: Message[]; actions?: Record<string, ChatAction>; lastAgenda?: string | null; lastAt?: number };
+    const data = JSON.parse(raw) as { v?: number; user?: string | null; messages?: Message[]; actions?: Record<string, ChatAction>; lastAgenda?: string | null; lastAt?: number };
     if (data.v !== 1 || !Array.isArray(data.messages)) return;
+    // Saved under another account than the one signed in now: not this user's conversation.
+    const a = getAccount();
+    if (data.user && a.status === 'signedIn' && a.userId !== data.user) return void setMeta(STORE_KEY, '');
+    // Signed out (or not known yet) now: remember whose it is, so another account signing in drops it.
+    if (data.user && !chatUser) chatUser = data.user;
     // An old conversation is not restored: the tab opens on a clean chat.
     if (isStale(data.lastAt ?? 0)) {
       await purgeDeletedMemories().catch(() => {});
@@ -154,22 +159,32 @@ export function newChat() {
 
 /**
  * The conversation belongs to the account that had it (it went to the server under that account):
- * signing out or switching accounts stops any reply and starts over, also in storage. Tasks, lists
- * and memories stay: they are this phone's data, not the account's.
+ * the user signing out, or another account signing in, stops any reply and starts over, also in
+ * storage. A sign-out the user did not ask for (the session ended or could not be read) keeps it:
+ * signing back in to the same account finds the chat where it was. Tasks, lists and memories stay
+ * either way: they are this phone's data, not the account's.
  */
 const initial = getAccount();
-let chatUser: string | null | undefined = initial.status === 'loading' ? undefined : initial.status === 'signedIn' ? initial.userId : null;
+/** The account the chat belongs to: the last one signed in, kept through an unasked sign-out. */
+let chatUser: string | null = initial.status === 'signedIn' ? initial.userId : null;
+
+function dropChat() {
+  stopRequested = true;
+  newChat();
+  set({ remaining: null });
+  setMeta(STORE_KEY, '').catch((e) => console.warn('[chat] clear', e));
+}
+
 onAccountChange(() => {
   const a = getAccount();
   if (a.status === 'loading') return;
-  const user = a.status === 'signedIn' ? a.userId : null;
-  if (chatUser !== undefined && user !== chatUser) {
-    stopRequested = true;
-    newChat();
-    set({ remaining: null });
-    setMeta(STORE_KEY, '').catch((e) => console.warn('[chat] clear', e));
+  if (a.status === 'signedIn') {
+    if (chatUser && a.userId !== chatUser) dropChat();
+    chatUser = a.userId;
+  } else if (signedOutByUser() && chatUser) {
+    dropChat();
+    chatUser = null;
   }
-  chatUser = user;
 });
 
 /** Stops the reply being written. Tools already running finish, so the history stays valid. */

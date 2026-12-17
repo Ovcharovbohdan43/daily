@@ -13,24 +13,62 @@ export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? '';
 
 export const accountsConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
-const keychain = chunkedStorage(SecureStore);
+/**
+ * Readable once the phone has been unlocked after a reboot, also while it is locked again. The default
+ * (WHEN_UNLOCKED) made the session unreadable when iOS started the app in the background with the
+ * screen locked (prewarming): the app then believed the user had signed out.
+ * Reads do not filter on this attribute, so entries written with the old default still read, and
+ * they move to it when written again (the next token refresh, at most about an hour of use away).
+ */
+const KEYCHAIN_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+const keychain = chunkedStorage({
+  getItemAsync: (k) => SecureStore.getItemAsync(k, KEYCHAIN_OPTIONS),
+  setItemAsync: (k, v) => SecureStore.setItemAsync(k, v, KEYCHAIN_OPTIONS),
+  deleteItemAsync: (k) => SecureStore.deleteItemAsync(k, KEYCHAIN_OPTIONS),
+});
 
 /** Last Keychain error, shown by the account diagnostics. */
 export let keychainError: string | null = null;
 
 /**
- * The session lives in the iOS Keychain. If the Keychain refuses (seen in Expo Go), it falls back
- * to the app's private SQLite store, so sign-in keeps working instead of silently getting lost.
+ * True when the last read of the session could not tell whether there is one (Keychain locked or
+ * broken, or a half-written value): "unknown", which must not be taken for "signed out".
+ */
+let lastReadFailed = false;
+export const sessionReadFailed = () => lastReadFailed;
+
+const isJson = (v: string) => {
+  try {
+    JSON.parse(v);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The session lives in the iOS Keychain. If the Keychain refuses a write (seen in Expo Go), it goes
+ * to the app's private SQLite store instead, so sign-in keeps working instead of silently getting lost.
+ * That copy is the newer one whenever it exists (it is removed after every good Keychain write), so it
+ * is read first: the Keychain may still hold the session from before, with a used refresh token.
  */
 const sessionStorage = {
   async getItem(key: string): Promise<string | null> {
+    lastReadFailed = false;
+    const local = await SQLiteKV.getItemAsync(key);
+    if (local != null) return local;
     try {
       const v = await keychain.getItem(key);
-      if (v != null) return v;
+      if (v != null && !isJson(v)) {
+        lastReadFailed = true;
+        return null;
+      }
+      return v;
     } catch (e) {
       keychainError = String(e);
+      lastReadFailed = true;
+      return null;
     }
-    return SQLiteKV.getItemAsync(key);
   },
   async setItem(key: string, value: string): Promise<void> {
     try {
