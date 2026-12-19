@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- One canonical address per language: ?lang=ru is the Russian page, anything else (?lang=en, other
+       parameters) is the English one. Written by script because one HTML file serves both languages. -->
+  <script>(function (d) { var l = d.createElement('link'); l.rel = 'canonical'; l.href = 'https://dailyplannerai.site' + location.pathname.replace(/index\.html$/, '') + (/[?&]lang=ru(&|$)/.test(location.search) ? '?lang=ru' : ''); d.head.appendChild(l); })(document);</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Daily: the planner with an assistant</title>
   <meta name="description" content="Write tasks in plain words: Daily works out the date, time and repeat and reminds you on time. The assistant plans your day and remembers what matters. Free on the App Store for iPhone.">
