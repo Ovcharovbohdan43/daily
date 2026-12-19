@@ -176,7 +176,7 @@ function parsePost(file, lang) {
  * A small Markdown subset, enough for articles:
  *   ## / ### headings (ids made from the text; ## ones go in the table of contents)
  *   paragraphs, - lists, 1. lists, > quotes, --- rules, | tables |, ![alt](/path) figures
- *   **bold**, *italic*, `code`, [links](url)
+ *   **bold**, *italic*, `code`, [links](url), \\* for a literal *
  *   :::tip  … :::     a highlighted box
  *   :::faq  … :::     questions (### lines) and answers: shown on the page and sent as FAQPage data
  *   lines starting with < are passed through as HTML
@@ -184,6 +184,8 @@ function parsePost(file, lang) {
 function inline(s) {
   const codes = [];
   s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
+  // \* \_ \[ \] \` \\ : the character itself, not formatting (M\*A\*S\*H)
+  s = s.replace(/\\([*_`[\]\\])/g, (_, c) => `\u0001${c.charCodeAt(0)}\u0001`);
   s = esc(s)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g, '$1<em>$2</em>')
@@ -191,7 +193,8 @@ function inline(s) {
       const external = /^https?:/.test(href) && !href.startsWith(ORIGIN);
       return `<a href="${href}"${external ? ' rel="noopener"' : ''}>${text}</a>`;
     });
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[i])}</code>`);
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[i])}</code>`)
+    .replace(/\u0001(\d+)\u0001/g, (_, n) => String.fromCharCode(n));
 }
 const plain = (s) => inline(s).replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 

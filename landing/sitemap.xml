@@ -58,6 +58,13 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/how-to-stop-forgetting-things/"/>
   </url>
   <url>
+    <loc>https://dailyplannerai.site/blog/why-the-world-feels-boring/</loc>
+    <lastmod>2026-12-19</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/blog/why-the-world-feels-boring/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/ru/blog/pochemu-mir-kazhetsya-skuchnym/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/why-the-world-feels-boring/"/>
+  </url>
+  <url>
     <loc>https://dailyplannerai.site/ru/blog/kak-ne-zabyvat-dni-rozhdeniya/</loc>
     <lastmod>2026-12-19</lastmod>
     <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/ru/blog/kak-ne-zabyvat-dni-rozhdeniya/"/>
@@ -77,5 +84,12 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/ru/blog/kak-planirovat-den/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/blog/how-to-plan-your-day/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/how-to-plan-your-day/"/>
+  </url>
+  <url>
+    <loc>https://dailyplannerai.site/ru/blog/pochemu-mir-kazhetsya-skuchnym/</loc>
+    <lastmod>2026-12-19</lastmod>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/ru/blog/pochemu-mir-kazhetsya-skuchnym/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/blog/why-the-world-feels-boring/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/why-the-world-feels-boring/"/>
   </url>
 </urlset>
