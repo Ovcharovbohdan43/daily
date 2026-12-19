@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Daily blog: planning, habits and remembering things</title>
+    <link>https://dailyplannerai.site/blog/</link>
+    <description>Practical guides on planning your day, building habits, reminders and not forgetting things. From the team behind the Daily planner app for iPhone.</description>
+    <language>en</language>
+    <atom:link href="https://dailyplannerai.site/blog/rss.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>How to Never Forget a Birthday Again (or Any Important Date)</title>
+      <link>https://dailyplannerai.site/blog/how-to-never-forget-a-birthday/</link>
+      <guid isPermaLink="true">https://dailyplannerai.site/blog/how-to-never-forget-a-birthday/</guid>
+      <description>A simple system to remember birthdays, anniversaries and other yearly dates: collect them once, set yearly reminders and get a nudge early enough to plan.</description>
+      <pubDate>Sat, 19 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>How to Plan Your Day: A 10-Minute Routine That Actually Sticks</title>
+      <link>https://dailyplannerai.site/blog/how-to-plan-your-day/</link>
+      <guid isPermaLink="true">https://dailyplannerai.site/blog/how-to-plan-your-day/</guid>
+      <description>A simple daily planning routine you can do in 10 minutes: empty your head, pick three priorities, give tasks a time and close the day. With examples.</description>
+      <pubDate>Sat, 19 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>How to Stop Forgetting Things: 9 Habits That Actually Work</title>
+      <link>https://dailyplannerai.site/blog/how-to-stop-forgetting-things/</link>
+      <guid isPermaLink="true">https://dailyplannerai.site/blog/how-to-stop-forgetting-things/</guid>
+      <description>Forgetting tasks, appointments and promises is rarely a memory problem. Here are 9 simple habits and tools that help you stop forgetting things.</description>
+      <pubDate>Sat, 19 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

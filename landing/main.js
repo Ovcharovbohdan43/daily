@@ -12,6 +12,8 @@
     navAssistant: 'Assistant',
     navPlans: 'Plans',
     navFaq: 'FAQ',
+    navBlog: 'Blog',
+    blogHref: '/blog/',
     navCta: 'Download',
     heroEyebrow: 'Now on the App Store',
     storeCta: 'Download on the App Store',
@@ -104,6 +106,7 @@
     footerLabel: 'Documents',
     footerPrivacy: 'Privacy',
     footerSupport: 'Support',
+    footerBlog: 'Blog',
     // form states (not in the HTML)
     sending: 'Sending…',
     done: 'Done! We will write when Daily is out on Android.',
