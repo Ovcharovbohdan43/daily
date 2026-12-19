@@ -37,6 +37,13 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/"/>
   </url>
   <url>
+    <loc>https://dailyplannerai.site/blog/are-we-getting-dumber/</loc>
+    <lastmod>2026-12-19</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/blog/are-we-getting-dumber/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/ru/blog/pochemu-obshchestvo-glupeet/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/are-we-getting-dumber/"/>
+  </url>
+  <url>
     <loc>https://dailyplannerai.site/blog/how-to-never-forget-a-birthday/</loc>
     <lastmod>2026-12-19</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/blog/how-to-never-forget-a-birthday/"/>
@@ -91,5 +98,12 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/ru/blog/pochemu-mir-kazhetsya-skuchnym/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/blog/why-the-world-feels-boring/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/why-the-world-feels-boring/"/>
+  </url>
+  <url>
+    <loc>https://dailyplannerai.site/ru/blog/pochemu-obshchestvo-glupeet/</loc>
+    <lastmod>2026-12-19</lastmod>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dailyplannerai.site/ru/blog/pochemu-obshchestvo-glupeet/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dailyplannerai.site/blog/are-we-getting-dumber/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dailyplannerai.site/blog/are-we-getting-dumber/"/>
   </url>
 </urlset>
