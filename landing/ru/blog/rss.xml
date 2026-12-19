@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Блог Daily: планирование, привычки и как ничего не забывать</title>
+    <link>https://dailyplannerai.site/ru/blog/</link>
+    <description>Практичные статьи о планировании дня, привычках, напоминаниях и о том, как ничего не забывать. От команды ежедневника Daily для iPhone.</description>
+    <language>ru</language>
+    <atom:link href="https://dailyplannerai.site/ru/blog/rss.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Как не забывать дни рождения и другие важные даты</title>
+      <link>https://dailyplannerai.site/ru/blog/kak-ne-zabyvat-dni-rozhdeniya/</link>
+      <guid isPermaLink="true">https://dailyplannerai.site/ru/blog/kak-ne-zabyvat-dni-rozhdeniya/</guid>
+      <description>Простая система, чтобы помнить дни рождения, годовщины и другие ежегодные даты: собрать их один раз, поставить напоминания и узнавать о дате заранее.</description>
+      <pubDate>Sat, 19 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Как перестать всё забывать: 9 привычек, которые работают</title>
+      <link>https://dailyplannerai.site/ru/blog/kak-perestat-vse-zabyvat/</link>
+      <guid isPermaLink="true">https://dailyplannerai.site/ru/blog/kak-perestat-vse-zabyvat/</guid>
+      <description>Забытые дела, встречи и обещания — редко проблема памяти. 9 простых привычек и инструментов, которые помогут перестать всё забывать.</description>
+      <pubDate>Sat, 19 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Как планировать день: простая система на 10 минут</title>
+      <link>https://dailyplannerai.site/ru/blog/kak-planirovat-den/</link>
+      <guid isPermaLink="true">https://dailyplannerai.site/ru/blog/kak-planirovat-den/</guid>
+      <description>Как спланировать день за 10 минут: выгрузить дела из головы, выбрать три главных, дать задачам время и закрыть день. С примером плана.</description>
+      <pubDate>Sat, 19 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

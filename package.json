@@ -69,7 +69,9 @@
     "pro": "tsx scripts/pro.ts",
     "emails:build": "tsx scripts/emails/build.ts",
     "emails:preview": "tsx scripts/emails/preview.ts",
-    "emails:send": "tsx scripts/emails/send.ts"
+    "emails:send": "tsx scripts/emails/send.ts",
+    "blog:build": "node scripts/blog/build.mjs",
+    "blog:ping": "node scripts/blog/indexnow.mjs"
   },
   "private": true
 }
