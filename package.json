@@ -1,13 +1,13 @@
 {
   "name": "daily-planner",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "expo-router/entry",
   "dependencies": {
-    "@expo/ui": "~58.1.2",
+    "@expo/ui": "~58.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
     "@supabase/supabase-js": "^2.120.0",
-    "expo": "~58.1.3",
-    "expo-app-intents": "~0.5.22",
+    "expo": "~58.1.4",
+    "expo-app-intents": "~0.5.23",
     "expo-apple-authentication": "~58.0.3",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
@@ -22,8 +22,8 @@
     "expo-image": "~58.0.19",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
-    "expo-notifications": "~58.1.11",
-    "expo-router": "~58.1.0",
+    "expo-notifications": "~58.1.12",
+    "expo-router": "~58.1.1",
     "expo-secure-store": "~58.0.4",
     "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
@@ -31,6 +31,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.24",
     "expo-web-browser": "~58.1.0",
     "expo-widgets": "~58.0.33",
     "react": "19.3.0",
@@ -45,7 +46,7 @@
     "react-native-svg": "15.16.0",
     "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "~0.21.4",
-    "react-native-worklets": "0.13.0"
+    "react-native-worklets": "0.13.3"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
@@ -71,7 +72,8 @@
     "emails:preview": "tsx scripts/emails/preview.ts",
     "emails:send": "tsx scripts/emails/send.ts",
     "blog:build": "node scripts/blog/build.mjs",
-    "blog:ping": "node scripts/blog/indexnow.mjs"
+    "blog:ping": "node scripts/blog/indexnow.mjs",
+    "update:production": "npx eas-cli@latest update --channel production --environment production --message"
   },
   "private": true
 }

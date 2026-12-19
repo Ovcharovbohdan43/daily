@@ -4,6 +4,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
+import { playSound } from '@/features/sounds/sounds';
 import { completeWithUndo, reopenWithUndo } from '@/features/tasks/actions';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,7 +29,10 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
     if (locked) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (done) reopenWithUndo(task.id);
-    else completeWithUndo(task.id);
+    else {
+      playSound('task-done');
+      completeWithUndo(task.id);
+    }
   };
 
   return (
@@ -36,7 +40,7 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
       onPress={() => router.push({ pathname: '/task/[id]', params: { id: task.id } })}
       style={({ pressed }) => [styles.row, overdue && styles.clip, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}>
       {overdue ? <OverdueGlint /> : null}
-      <Pressable onPress={toggle} disabled={locked} hitSlop={12} accessibilityLabel={done ? t.swipe.reopen : t.swipe.done}>
+      <Pressable onPress={toggle} disabled={locked} hitSlop={12} accessibilityLabel={done ? t.swipe.reopen : t.swipe.done} style={done && styles.dim}>
         {overdue ? (
           <OverdueNudge>
             <Icon name="circle" size={26} color="danger" />
@@ -45,7 +49,9 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
           <Icon name={done ? 'checkmark.circle.fill' : 'circle'} size={26} color={done ? 'success' : 'textSecondary'} />
         )}
       </Pressable>
-      <View style={styles.body}>
+      {/* Finished tasks step back. Only the content fades: the row's own background stays solid,
+          or the swipe actions under it would show through. */}
+      <View style={[styles.body, done && styles.dim]}>
         <View style={styles.titleRow}>
           {task.priority > 0 && !done ? <Icon name="flag.fill" size={13} color="warning" /> : null}
           <AppText
@@ -102,6 +108,7 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
 });
 
 const styles = StyleSheet.create({
+  dim: { opacity: 0.55 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

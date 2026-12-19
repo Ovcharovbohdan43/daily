@@ -9,8 +9,12 @@ import { TASKS_SCHEMA } from './schema.ts';
  * POST multipart/form-data
  *   audio    (optional) recorded speech, m4a
  *   text     (optional) typed or already recognised text
- *   context  JSON: { now: "YYYY-MM-DDTHH:MM", weekday, timezone, lists: [{ id, name }] }
+ *   context  JSON: { now: "YYYY-MM-DDTHH:MM", weekday, timezone, lists: [{ id, name }], memory?: string[] }
+ *            memory: the few facts from the assistant's memory that this text is about (picked on the phone)
  *   mode     (optional) "transcribe": only speech to text, no tasks (voice input in the assistant chat)
+ *                       "brief": Pro only; `text` holds the day's tasks («09:00 Title» lines) and the
+ *                       answer is { brief }: a short morning text for the digest notification.
+ *                       context may add lang ("ru" | "en") and day (the date in words).
  * Header: Authorization: Bearer <user access token>  (the app, signed-in users only)
  *     or x-planner-token: <PLANNER_TOKEN>             (eval script; this secret is never in the app)
  * → { transcript, tasks }
@@ -50,7 +54,23 @@ interface Context {
   weekday: string;
   timezone: string;
   lists: PromptList[];
+  memory?: unknown;
+  lang?: unknown;
+  day?: unknown;
 }
+
+const BRIEF_MODEL = Deno.env.get('BRIEF_MODEL') ?? 'claude-haiku-5-5';
+const BRIEF_SYSTEM = `You write the morning notification of a daily planner app. The notification title already says how many tasks the day has; you write its body.
+
+Given the day's tasks (time and title) and sometimes a few facts the person asked the assistant to remember, write one or two short, warm, plain sentences, at most 160 characters in total:
+- name the first or the most important thing and its time;
+- mention anything notable: a birthday, a deadline, a trip, something that needs preparing;
+- if there are many tasks, say so lightly instead of listing them.
+Use only the tasks and facts given; never invent people, times or details. No greeting, no emoji, no lists, no quotes, no exclamation marks in a row, no em dashes. Answer with the text only.`;
+
+/** At most this many facts of this length are read from the request (the app sends up to 6). */
+const MAX_FACTS = 8;
+const MAX_FACT_CHARS = 300;
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -82,6 +102,17 @@ Deno.serve(async (req) => {
     if (!context.now || !Array.isArray(context.lists)) throw new Error();
   } catch {
     return json({ error: 'bad_context' }, 400);
+  }
+
+  // The morning brief is part of Pro: decline before any counter or wallet is touched.
+  const mode = String(form.get('mode') ?? '');
+  if (mode === 'brief' && userId) {
+    try {
+      if (!(await proForAi(userId))) return json({ error: 'pro_required' }, 403);
+    } catch (e) {
+      console.error('[brief] pro', e);
+      return json({ error: 'server_misconfigured' }, 500);
+    }
   }
 
   const evalModel = req.headers.get('x-eval-model') ?? '';
@@ -148,7 +179,22 @@ Deno.serve(async (req) => {
     }
   }
   transcript = transcript.slice(0, MAX_TEXT);
-  if (!transcript || form.get('mode') === 'transcribe') return json({ transcript, tasks: [] });
+  if (mode === 'brief') {
+    if (!transcript) {
+      await refund();
+      return json({ error: 'bad_request' }, 400);
+    }
+    try {
+      const { brief, micros } = await writeBrief(transcript, context);
+      await charge(micros);
+      return json({ brief });
+    } catch (e) {
+      console.error('[brief]', e);
+      await refund();
+      return json({ error: 'ai_failed' }, 502);
+    }
+  }
+  if (!transcript || mode === 'transcribe') return json({ transcript, tasks: [] });
 
   // 2. Text → tasks
   try {
@@ -202,8 +248,44 @@ async function transcribe(audio: File, lists: Context['lists']): Promise<string>
 
 class RefusalError extends Error {}
 
+function factsOf(ctx: Context): string[] {
+  return Array.isArray(ctx.memory)
+    ? ctx.memory.filter((f): f is string => typeof f === 'string' && f.trim() !== '').slice(0, MAX_FACTS).map((f) => f.slice(0, MAX_FACT_CHARS))
+    : [];
+}
+
+async function writeBrief(tasks: string, ctx: Context): Promise<{ brief: string; micros: number }> {
+  const lang = ctx.lang === 'en' ? 'English' : 'Russian';
+  const facts = factsOf(ctx);
+  const day = typeof ctx.day === 'string' ? ctx.day.slice(0, 60) : '';
+  const response = await anthropic.messages.create({
+    model: BRIEF_MODEL,
+    max_tokens: 400,
+    system: BRIEF_SYSTEM,
+    messages: [
+      {
+        role: 'user',
+        content:
+          `Language: ${lang}.${day ? ` The day: ${day}.` : ''}\n` +
+          `Tasks:\n<tasks>\n${tasks.slice(0, 3000)}\n</tasks>\n` +
+          (facts.length ? `Facts:\n${facts.map((f) => `- ${f.replace(/\s+/g, ' ')}`).join('\n')}\n` : ''),
+      },
+    ],
+  });
+  const text = response.content.find((b) => b.type === 'text');
+  const brief = text && text.type === 'text' ? text.text.trim().replace(/\s+/g, ' ').slice(0, 300) : '';
+  if (!brief) throw new Error('empty brief');
+  const micros = modelCostMicros(response.model, response.usage);
+  console.log(JSON.stringify({ ev: 'brief_usage', model: response.model, in: response.usage.input_tokens, out: response.usage.output_tokens, micros }));
+  return { brief, micros };
+}
+
 async function extractTasks(transcript: string, ctx: Context, model: string): Promise<{ tasks: unknown[]; micros: number }> {
   const lists = listsBlock(ctx.lists);
+  const facts = factsOf(ctx);
+  const memory = facts.length
+    ? `What this person asked the assistant to remember (use only to fill in details the speech clearly refers to, such as a usual time, a place or which list; never create tasks from these facts alone):\n${facts.map((f) => `- ${f.replace(/\s+/g, ' ')}`).join('\n')}\n\n`
+    : '';
   const response = await anthropic.beta.messages.create({
     model,
     max_tokens: 16000,
@@ -217,6 +299,7 @@ async function extractTasks(transcript: string, ctx: Context, model: string): Pr
         content:
           `Current local date and time: ${ctx.now} (${ctx.weekday}), timezone ${ctx.timezone}.\n` +
           `Lists:\n${lists}\n\n` +
+          memory +
           `Speech:\n<speech>\n${transcript}\n</speech>`,
       },
     ],

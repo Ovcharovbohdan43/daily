@@ -8,7 +8,7 @@ export const Colors = {
     surface: '#FFFFFF',
     surfaceMuted: '#ECECF1',
     border: '#E2E2E8',
-    accent: '#2F6BFF',
+    accent: '#E0466B', // Daily's coral, the colour of the mascot
     accentText: '#FFFFFF',
     danger: '#E5484D',
     success: '#2DA44E',
@@ -22,7 +22,7 @@ export const Colors = {
     surface: '#1A1A1E',
     surfaceMuted: '#26262B',
     border: '#2E2E34',
-    accent: '#5B8CFF',
+    accent: '#E0466B',
     accentText: '#FFFFFF',
     danger: '#FF6369',
     success: '#3FB950',

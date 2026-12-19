@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -7,6 +8,7 @@ import { AppText } from '@/components/app-text';
 import { Celebration } from '@/components/celebration';
 import { DayNoteCard } from '@/components/day-note-card';
 import { DayTimeline } from '@/components/day-timeline';
+import { DumpTip } from '@/components/dump-tip';
 import { EmptyState } from '@/components/empty-state';
 import { Icon } from '@/components/icon';
 import { AddButton } from '@/components/fab';
@@ -14,6 +16,7 @@ import { listStyles, Screen } from '@/components/screen';
 import { SettingsButton } from '@/components/settings-button';
 import { SwipeableTaskRow } from '@/components/swipeable-task-row';
 import { TodaySummary } from '@/components/today-summary';
+import { Illustrations, Ratio } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { getMeta, setMeta } from '@/db/client';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
@@ -26,6 +29,9 @@ import { endOfDay, formatFullDate, greeting, startOfDay } from '@/lib/dates';
 
 type View_ = 'list' | 'timeline';
 
+/** With more finished tasks than this, «Выполнено сегодня» starts folded (until the user opens it). */
+const DONE_FOLD_AFTER = 5;
+
 
 export default function TodayScreen() {
   const t = useT();
@@ -34,20 +40,16 @@ export default function TodayScreen() {
   const data = useLiveQuery(useCallback(() => listToday(dayEnd), [dayEnd]));
   const doneToday = useLiveQuery(useCallback(() => listDoneToday(now), [now]));
   const [view, setView] = useState<View_>('list');
-  const [doneOpen, setDoneOpen] = useState(true);
+  /** The user's own choice; null = automatic (open for a few, folded for many). */
+  const [doneOpenPref, setDoneOpenPref] = useState<boolean | null>(null);
   const [celebrating, setCelebrating] = useState(false);
   const celebrate = useCallback(() => setCelebrating(true), []);
   const endCelebration = useCallback(() => setCelebrating(false), []);
 
   useEffect(() => {
     getMeta('today_view').then((v) => v === 'timeline' && setView('timeline'));
-    getMeta('today_done_open').then((v) => v === '0' && setDoneOpen(false));
+    getMeta('today_done_open').then((v) => v === '0' && setDoneOpenPref(false));
   }, []);
-  const toggleDone = () => {
-    Haptics.selectionAsync();
-    setDoneOpen(!doneOpen);
-    setMeta('today_done_open', doneOpen ? '0' : '1');
-  };
   const changeView = (v: View_) => {
     Haptics.selectionAsync();
     setView(v);
@@ -77,6 +79,13 @@ export default function TodayScreen() {
   }, [data, now, t]);
 
   const done = doneToday ?? [];
+  const doneOpen = doneOpenPref ?? done.length <= DONE_FOLD_AFTER;
+  const toggleDone = () => {
+    Haptics.selectionAsync();
+    setDoneOpenPref(!doneOpen);
+    // Only «folded» is remembered: opened, the list folds again on a day with many finished tasks.
+    setMeta('today_done_open', doneOpen ? '0' : '1');
+  };
   /** «Выполнено сегодня» closes both views; collapsed it keeps only its header. */
   const doneSection = done.length
     ? [{ key: 'done', title: t.doneToday.title(done.length), data: doneOpen ? done : [], timeOnly: false }]
@@ -94,16 +103,22 @@ export default function TodayScreen() {
   const header = (
     <View>
       <TodaySummary now={now} remaining={data?.length} overdue={overdueNow} onAllDone={celebrate} />
-      <Segmented value={view} onChange={changeView} />
-      {/* Nothing left open, but things were done today: celebrate instead of an empty screen. */}
-      {view === 'list' && data && data.length === 0 && done.length > 0 ? (
-        <EmptyState image="done" compact title={t.today.allDoneTitle} hint={t.today.allDoneHint} />
-      ) : null}
+      <DumpTip />
+      {/* Nothing left open, but things were done today: a small note, the day card already says it. */}
+      {view === 'list' && data && data.length === 0 && done.length > 0 ? <AllDoneNote /> : null}
     </View>
   );
 
   return (
-    <Screen action={<SettingsButton />} title={t.today.title} subtitle={subtitle}>
+    <Screen
+      action={
+        <View style={headerStyles.actions}>
+          <ViewToggle value={view} onChange={changeView} />
+          <SettingsButton />
+        </View>
+      }
+      title={t.today.title}
+      subtitle={subtitle}>
       {/* One list for both views: the day card in its header stays mounted when switching, so its
           ring and bars don't replay their animations. Only the sections and the schedule change. */}
       <SectionList
@@ -215,54 +230,41 @@ const headerStyles = StyleSheet.create({
   flex: { flex: 1 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actionText: { fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: Spacing.sm },
+  round: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  allDone: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, borderRadius: Radius.lg, marginTop: Spacing.xs },
 });
 
-/** Two-way switch whose highlight slides between the options. */
-function Segmented({ value, onChange }: { value: View_; onChange: (v: View_) => void }) {
+/** Round button beside Settings: list or day schedule. The icon shows where a tap leads. */
+function ViewToggle({ value, onChange }: { value: View_; onChange: (v: View_) => void }) {
   const theme = useTheme();
   const t = useT();
-  const [width, setWidth] = useState(0);
-  const pos = useSharedValue(value === 'list' ? 0 : 1);
-  useEffect(() => {
-    pos.value = withSpring(value === 'list' ? 0 : 1, { damping: 20, stiffness: 240, overshootClamping: true });
-  }, [value, pos]);
-  const half = Math.max(0, (width - 4) / 2);
-  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: pos.value * half }] }));
-  const items: { v: View_; label: string; icon: 'list.bullet' | 'clock' }[] = [
-    { v: 'list', label: t.today.viewList, icon: 'list.bullet' },
-    { v: 'timeline', label: t.today.viewTimeline, icon: 'clock' },
-  ];
+  const toTimeline = value === 'list';
   return (
-    <View style={[seg.wrap, { backgroundColor: theme.surfaceMuted }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {width > 0 ? <Animated.View style={[seg.pill, { width: half, backgroundColor: theme.surface }, pill]} /> : null}
-      {items.map((i) => {
-        const active = i.v === value;
-        return (
-          <Pressable key={i.v} onPress={() => onChange(i.v)} accessibilityRole="tab" accessibilityState={{ selected: active }} style={seg.item}>
-            <Icon name={i.icon} size={12} color={active ? 'text' : 'textSecondary'} />
-            <AppText variant="caption" style={seg.label} color={active ? 'text' : 'textSecondary'}>
-              {i.label}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Pressable
+      onPress={() => onChange(toTimeline ? 'timeline' : 'list')}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={toTimeline ? t.today.viewTimeline : t.today.viewList}
+      style={({ pressed }) => [headerStyles.round, { backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]}>
+      <Icon name={toTimeline ? 'clock' : 'list.bullet'} size={18} color="text" />
+    </Pressable>
   );
 }
 
-const seg = StyleSheet.create({
-  wrap: { flexDirection: 'row', borderRadius: Radius.pill, padding: 2, marginTop: Spacing.xs, overflow: 'hidden' },
-  pill: {
-    position: 'absolute',
-    top: 2,
-    bottom: 2,
-    left: 2,
-    borderRadius: Radius.pill,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  item: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 8 },
-  label: { fontWeight: '600', fontSize: 13 },
-});
+/** «Всё на сегодня сделано» as one quiet row with a small picture, under the day card. */
+function AllDoneNote() {
+  const theme = useTheme();
+  const t = useT();
+  return (
+    <View style={[headerStyles.allDone, { backgroundColor: theme.surface }]}>
+      <Image source={Illustrations.done} style={{ width: 64, height: 64 / Ratio.done }} contentFit="contain" transition={0} />
+      <View style={headerStyles.flex}>
+        <AppText variant="bodyStrong">{t.today.allDoneTitle}</AppText>
+        <AppText variant="caption" color="textSecondary">
+          {t.today.allDoneHint}
+        </AppText>
+      </View>
+    </View>
+  );
+}

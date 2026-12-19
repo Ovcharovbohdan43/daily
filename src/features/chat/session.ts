@@ -63,9 +63,23 @@ export interface ChatState {
   remaining: number | null;
   /** 'fresh': the previous chat ended after a long pause, so the user is told why it is gone. */
   notice: 'fresh' | null;
+  /**
+   * Messages the server-side Daily wrote first (features/agent) once answered: shown in the chat
+   * before message `after`, with the changes «Да» made as cards. Display only: never sent to the model.
+   */
+  notes: ChatNote[];
 }
 
-let state: ChatState = { messages: [], actions: {}, status: 'idle', streaming: '', error: null, remaining: null, notice: null };
+export interface ChatNote {
+  id: string;
+  /** Shown before messages[after] (= the number of messages when it was answered). */
+  after: number;
+  text: string;
+  /** Keys of `actions` for the cards under it. */
+  actionIds: string[];
+}
+
+let state: ChatState = { messages: [], actions: {}, status: 'idle', streaming: '', error: null, remaining: null, notice: null, notes: [] };
 const listeners = new Set<() => void>();
 /** Bumped by «Новый чат»: a reply still in flight for the old chat is dropped. */
 let generation = 0;
@@ -79,7 +93,7 @@ let stopRequested = false;
 function set(next: Partial<ChatState>) {
   state = { ...state, ...next };
   listeners.forEach((l) => l());
-  if ('messages' in next || 'actions' in next) scheduleSave();
+  if ('messages' in next || 'actions' in next || 'notes' in next) scheduleSave();
 }
 
 export function useChat(): ChatState {
@@ -105,7 +119,7 @@ function scheduleSave() {
   if (!loaded) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const data = state.messages.length ? JSON.stringify({ v: 1, user: chatUser, messages: state.messages, actions: state.actions, lastAgenda, lastAt }) : '';
+    const data = state.messages.length || state.notes.length ? JSON.stringify({ v: 1, user: chatUser, messages: state.messages, actions: state.actions, notes: state.notes, lastAgenda, lastAt }) : '';
     setMeta(STORE_KEY, data).catch((e) => console.warn('[chat] save', e));
   }, 600);
 }
@@ -116,8 +130,8 @@ export async function loadChat(): Promise<void> {
   loaded = true;
   try {
     const raw = await getMeta(STORE_KEY);
-    if (!raw || state.messages.length) return;
-    const data = JSON.parse(raw) as { v?: number; user?: string | null; messages?: Message[]; actions?: Record<string, ChatAction>; lastAgenda?: string | null; lastAt?: number };
+    if (!raw || state.messages.length || state.notes.length) return;
+    const data = JSON.parse(raw) as { v?: number; user?: string | null; messages?: Message[]; actions?: Record<string, ChatAction>; notes?: ChatNote[]; lastAgenda?: string | null; lastAt?: number };
     if (data.v !== 1 || !Array.isArray(data.messages)) return;
     // Saved under another account than the one signed in now: not this user's conversation.
     const a = getAccount();
@@ -133,7 +147,7 @@ export async function loadChat(): Promise<void> {
     }
     lastAgenda = data.lastAgenda ?? null;
     lastAt = data.lastAt ?? 0;
-    state = { ...state, messages: data.messages, actions: data.actions ?? {} };
+    state = { ...state, messages: data.messages, actions: data.actions ?? {}, notes: Array.isArray(data.notes) ? data.notes : [] };
     listeners.forEach((l) => l());
   } catch (e) {
     console.warn('[chat] load', e);
@@ -154,7 +168,7 @@ export function newChat() {
   lastAt = 0;
   // Facts forgotten in this chat can no longer be undone: erase them for good.
   purgeDeletedMemories().catch((e) => console.warn('[chat] purge', e));
-  set({ messages: [], actions: {}, status: 'idle', streaming: '', error: null, notice: null });
+  set({ messages: [], actions: {}, status: 'idle', streaming: '', error: null, notice: null, notes: [] });
 }
 
 /**
@@ -191,6 +205,28 @@ onAccountChange(() => {
 export function stopChat() {
   stopRequested = true;
   inflight?.abort();
+}
+
+/**
+ * A message Daily wrote first joins the conversation where it is now (when the chat first shows it);
+ * after «Да» the cards of what changed go under it (undo works like for the assistant's own changes).
+ */
+export function addNote(id: string, text: string, actions: ChatAction[] = []) {
+  const byId = Object.fromEntries(actions.map((a) => [a.toolUseId, a]));
+  const existing = state.notes.find((n) => n.id === id);
+  if (existing) {
+    // Already in the chat (it arrived there with its buttons): «Да» adds the cards under it.
+    if (!actions.length) return;
+    const note = { ...existing, actionIds: [...existing.actionIds, ...actions.map((a) => a.toolUseId)] };
+    return set({ actions: { ...state.actions, ...byId }, notes: state.notes.map((n) => (n.id === id ? note : n)) });
+  }
+  // An old chat would be cleared by the next message: start the fresh one with this note.
+  if ((state.messages.length || state.notes.length) && isStale(lastAt)) newChat();
+  lastAt = Date.now();
+  set({
+    actions: { ...state.actions, ...byId },
+    notes: [...state.notes, { id, after: state.messages.length, text, actionIds: actions.map((a) => a.toolUseId) }],
+  });
 }
 
 export async function undoAction(toolUseId: string) {

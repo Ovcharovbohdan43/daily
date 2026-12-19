@@ -93,27 +93,9 @@ export default function AllScreen() {
                 <ListCard list={l} preview={data?.previews.get(l.id)} now={now} />
               </Stagger>
             ))}
-            <Stagger index={SMART_CARDS.length + lists.length} active={intro}>
-              <Pressable
-                onPress={() => router.push('/list-edit')}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.newList, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}>
-                <View style={[styles.tile, { backgroundColor: theme.surfaceMuted }]}>
-                  <Icon name="plus" size={16} color="accent" />
-                </View>
-                <View style={styles.flex}>
-                  <AppText variant="bodyStrong" color="accent">
-                    {t.lists.newList}
-                  </AppText>
-                  <AppText variant="caption" color="textSecondary" numberOfLines={1}>
-                    {t.lists.hub.newListHint}
-                  </AppText>
-                </View>
-              </Pressable>
-            </Stagger>
           </View>
 
-          <Stagger index={SMART_CARDS.length + lists.length + 1} active={intro}>
+          <Stagger index={SMART_CARDS.length + lists.length} active={intro}>
             <Pressable
               onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'done' } })}
               accessibilityRole="button"
@@ -164,7 +146,8 @@ function SmartCard({ id, count, hint }: { id: SmartKey; count: number | undefine
   const n = count ?? 0;
   // Nothing overdue is good news: the card turns green and shows a check instead of the alarm.
   const calm = id === 'overdue' && n === 0;
-  const color = calm ? theme.success : s.color;
+  // «Сегодня» wears the app's accent (the one chosen in Settings), so it matches the «+» and the tabs.
+  const color = calm ? theme.success : id === 'today' ? theme.accent : s.color;
   const alert = id === 'overdue' && n > 0;
   return (
     <Pressable
@@ -182,7 +165,8 @@ function SmartCard({ id, count, hint }: { id: SmartKey; count: number | undefine
         <View style={[styles.tile, { backgroundColor: color }]}>
           <Icon name={(calm ? 'checkmark.seal.fill' : s.icon) as never} size={16} color="accentText" />
         </View>
-        <AppText style={[styles.smartNumber, { color: alert ? theme.danger : n === 0 ? theme.textSecondary : theme.text }]}>
+        {/* Zero steps back: the eye goes to the cards that hold something. */}
+        <AppText style={[styles.smartNumber, { color: alert ? theme.danger : n === 0 ? theme.textSecondary : theme.text }, n === 0 && styles.zero]}>
           {count == null ? ' ' : n}
         </AppText>
       </View>
@@ -266,7 +250,8 @@ function ListCard({ list, preview, now }: { list: List; preview: ListPreview | u
             {done > 0 ? t.lists.hub.listAllDone : t.lists.hub.listEmpty}
           </AppText>
         )}
-        {total > 0 ? (
+        {/* Progress only while something is open: «Всё выполнено» already says the rest. */}
+        {total > 0 && list.openCount > 0 ? (
           <View style={[styles.track, { backgroundColor: theme.surfaceMuted }]}>
             <View style={[styles.fill, { width: `${Math.round((done / total) * 100)}%`, backgroundColor: list.color }]} />
           </View>
@@ -292,6 +277,7 @@ function Glow({ id, color, strong }: { id: string; color: string; strong?: boole
 }
 
 const styles = StyleSheet.create({
+  zero: { opacity: 0.35 },
   content: { paddingHorizontal: Spacing.lg, paddingBottom: 180 },
   flex: { flex: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -Spacing.md / 2 },
@@ -322,16 +308,6 @@ const styles = StyleSheet.create({
   nextWhen: { flexShrink: 0, maxWidth: '55%', fontWeight: '600' },
   track: { height: 3, borderRadius: 1.5, marginTop: Spacing.sm, overflow: 'hidden' },
   fill: { height: 3, borderRadius: 1.5 },
-  newList: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderRadius: Radius.lg + 2,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-  },
   doneCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, marginTop: Spacing.lg },
   doneNumber: { fontFamily: Fonts.rounded, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

@@ -2,7 +2,13 @@
   "expo": {
     "name": "Daily",
     "slug": "daily-planner",
-    "version": "1.0.0",
+    "version": "1.0.1",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/06eac590-a7a7-4146-9cb6-efa920be6a61"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "dailyplanner",
@@ -61,7 +67,12 @@
       ],
       "expo-sqlite",
       "@react-native-community/datetimepicker",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "sounds": ["./assets/sounds/notification.wav"]
+        }
+      ],
       [
         "expo-image-picker",
         {

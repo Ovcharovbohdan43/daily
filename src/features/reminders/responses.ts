@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 
 import { getMeta, initDatabase, setMeta } from '@/db/client';
+import { refreshInbox } from '@/features/agent/agent';
 import { completeTask, snoozeTask } from '@/features/tasks/repository';
 import { addDays, atTime, HOUR, MINUTE } from '@/lib/dates';
 
@@ -48,6 +49,11 @@ export async function handleNotificationResponse(
         if (navigate) router.push({ pathname: '/task/[id]', params: { id: taskId } });
         break;
     }
+  } else if (data?.kind === 'agent') {
+    // A message from the server-side Daily: it waits in the chat.
+    await refreshInbox();
+    if (navigate && actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) router.navigate('/assistant');
+    return;
   } else if (data?.kind === 'digest' && navigate && actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
     // The morning summary opens the morning plan, where the day can be adjusted at once.
     await markShown('morning');

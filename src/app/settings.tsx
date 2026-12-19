@@ -14,6 +14,7 @@ import {
   getPermission,
   getReminderSettings,
   IOS_LIMIT,
+  REMINDER_SOUND,
   requestPermission,
   saveReminderSettings,
   syncReminders,
@@ -27,6 +28,7 @@ import { ensureAiConsent, PRIVACY_URL, revokeAiConsent, SUPPORT_URL, useAiConsen
 import type { RitualSettings } from '@/features/rituals/schedule';
 import { getRitualSettings, saveRitualSettings } from '@/features/rituals/settings';
 import { ACCENTS, setAccent } from '@/features/appearance/accent';
+import { setSoundsEnabled, useSoundsEnabled } from '@/features/sounds/sounds';
 import { backupTaskCount, exportBackup, lastBackupAt, pickBackup, restoreBackup } from '@/features/backup/backup';
 import { useLiveQuery } from '@/features/tasks/hooks';
 import { deleteTemplate, listTemplates } from '@/features/templates/repository';
@@ -43,6 +45,7 @@ export default function SettingsScreen() {
   const account = useAccount();
   const t = useT();
   const lang = useLang();
+  const soundsOn = useSoundsEnabled();
   const [permission, setPermission] = useState<PermissionState>('undetermined');
   const [queue, setQueue] = useState<Notifications.NotificationRequest[]>([]);
   const [digest, setDigest] = useState<ReminderSettings | null>(null);
@@ -161,7 +164,7 @@ export default function SettingsScreen() {
       content: {
         title: t.settings.testTitle,
         body: t.settings.testBody,
-        sound: 'default',
+        sound: REMINDER_SOUND,
         categoryIdentifier: TASK_CATEGORY,
         data: {},
       },
@@ -260,6 +263,16 @@ export default function SettingsScreen() {
             </Pressable>
           ))}
         </View>
+        <View style={[styles.card, styles.gap, { backgroundColor: theme.surface }]}>
+          <View style={styles.row}>
+            <Icon name="speaker.wave.2.fill" size={20} color="accent" />
+            <AppText style={styles.flex}>{t.settings.sounds}</AppText>
+            <Switch value={soundsOn} onValueChange={(v) => void setSoundsEnabled(v)} />
+          </View>
+        </View>
+        <AppText variant="caption" color="textSecondary" style={styles.note}>
+          {t.settings.soundsHint}
+        </AppText>
 
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
           {t.settings.templates}

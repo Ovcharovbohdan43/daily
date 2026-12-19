@@ -9,6 +9,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { AppText } from '@/components/app-text';
 import { Chip } from '@/components/chip';
 import { DateTimeSheet } from '@/components/date-time-sheet';
+import { retireDumpTip } from '@/components/dump-tip';
 import { Icon } from '@/components/icon';
 import { KeyboardBar } from '@/components/keyboard-bar';
 import { ListPicker } from '@/components/list-picker';
@@ -21,10 +22,12 @@ import { getAccount } from '@/features/account/session';
 import { useLists } from '@/features/lists/hooks';
 import { AiError, parseWithAi } from '@/features/ai/client';
 import { ensureAiConsent } from '@/features/ai/consent';
+import { markDuplicates } from '@/features/ai/duplicates';
 import { setPendingDrafts } from '@/features/ai/store';
 import { matchListTag, parseQuickInput, type ParsedInput } from '@/features/quick-add/parse';
 import { TIME_PRESETS } from '@/features/quick-add/presets';
-import { createTask } from '@/features/tasks/repository';
+import { playSound } from '@/features/sounds/sounds';
+import { createTask, listAllOpen } from '@/features/tasks/repository';
 import { askPreRemind, askTime, askTimeOfDay, CANCELLED, confirmFreeTime } from '@/features/tasks/ask';
 import { preRemindLabel, repeatLabel, type RepeatRule, type TaskList } from '@/features/tasks/types';
 import { pickTemplate } from '@/features/templates/pick';
@@ -104,7 +107,12 @@ export default function AddScreen() {
         showToast(tr().ai.noTasks);
         return;
       }
-      setPendingDrafts({ transcript, drafts });
+      // Several tasks from one go: the «say it all at once» tip on Today is no longer news.
+      if (drafts.length >= 3) retireDumpTip();
+      // Said again what is already on the list: shown, but unticked.
+      const open = await listAllOpen().catch(() => []);
+      if (run !== aiRun.current) return;
+      setPendingDrafts({ transcript, drafts: markDuplicates(drafts, open) });
       router.replace('/ai-review');
     } catch (e) {
       if (run !== aiRun.current) return;
@@ -155,6 +163,7 @@ export default function AddScreen() {
       const task = await createTask({ title: finalTitle, remindAt: at, repeatRule, list, priority: important ? 1 : 0, preRemindMin });
       if (template) await applyTemplate(task.id, template);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      playSound('task-created');
       router.back();
     } finally {
       setSaving(false);

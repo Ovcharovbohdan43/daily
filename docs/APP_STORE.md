@@ -20,6 +20,23 @@ npx eas-cli@latest env:create --name EXPO_PUBLIC_REVENUECAT_IOS_KEY --value appl
   --environment production --environment preview --visibility plaintext
 ```
 
+## 1a. Обновления без проверки Apple (EAS Update)
+
+С версии 1.0.1 в сборке есть `expo-updates`. Политика `runtimeVersion: appVersion`: обновление
+по воздуху попадает только в сборки с той же `version` из app.json.
+
+- **Только JS и картинки/звуки внутри приложения** (тексты, логика, экраны): без сборки и проверки:
+  ```bash
+  npm run update:production -- "Короткое описание"
+  ```
+  Пользователь получит обновление при следующем холодном запуске (приложение скачивает его в фоне
+  при старте и применяет со следующего запуска).
+- **Нативные изменения** (новая библиотека с нативным кодом, правки app.json: плагины, разрешения,
+  иконка, звук уведомлений): поднять `version` в app.json (1.0.1 → 1.0.2), собрать и отправить на проверку.
+  Без поднятия версии обновление с новым нативным кодом может прийти в старую сборку и сломать её.
+- Каналы: сборки профиля `production` слушают канал `production`, `preview` — `preview`.
+- Сборка 1.0.0 (4) обновлений не получает: в ней нет `expo-updates`.
+
 ## 2. Apple Developer и App Store Connect
 
 1. Оплатить Apple Developer Program.

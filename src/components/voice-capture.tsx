@@ -13,6 +13,7 @@ import { tr, useT } from '@/i18n';
 import { AppText } from './app-text';
 import { Icon } from './icon';
 import { ensureAiConsent } from '@/features/ai/consent';
+import { playSound, restoreSoundMode } from '@/features/sounds/sounds';
 
 import { VoiceOrb } from './voice-orb';
 
@@ -92,7 +93,9 @@ export function VoiceCapture({
     setRecording(false);
     await recorder.stop();
     Haptics.impactAsync(send ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Rigid);
-    await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+    // Back to the mode of the interface sounds: silent switch respected, other audio keeps playing.
+    await restoreSoundMode();
+    playSound('voice-stop');
     level.value = withTiming(0);
     // Very short recordings are almost always accidental taps.
     if (send && recorder.uri && durationRef.current > 700) onRecorded(recorder.uri);
@@ -131,6 +134,8 @@ export function VoiceCapture({
         ]);
         return;
       }
+      // The tone before the microphone opens, so as little of it as possible ends up in the recording.
+      playSound('voice-start');
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       setLevels(new Array(BARS).fill(0));

@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Radius, Spacing } from '@/constants/theme';
+import { playSound } from '@/features/sounds/sounds';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 
@@ -54,6 +55,7 @@ export function Celebration({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    playSound('all-done');
     progress.value = withTiming(1, { duration: DURATION, easing: Easing.out(Easing.quad) });
     badge.value = withSequence(
       withSpring(1, { damping: 9, stiffness: 160 }),

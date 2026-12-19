@@ -8,13 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Slides } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { markOnboarded, seedStarterTasks } from '@/features/onboarding/state';
-import { parseQuickInput } from '@/features/quick-add/parse';
 import { requestPermission } from '@/features/reminders';
 import { setMeta } from '@/db/client';
 import { useTheme } from '@/hooks/use-theme';
 import { LANGS, useLang, useT } from '@/i18n';
 import { setLang } from '@/i18n/persist';
-import { formatWhen } from '@/lib/dates';
+import { addDays, atTime, formatDayHeader, formatWhen } from '@/lib/dates';
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
@@ -145,7 +144,7 @@ function Demo({ kind }: { kind: 'parse' | 'bell' | 'swipe' }) {
   const card = [styles.card, { backgroundColor: theme.surface }];
 
   // Keyed by the phrase: switching the language on the first slide starts typing it afresh.
-  if (kind === 'parse') return <ParseDemo key={t.onboarding.s1Example} />;
+  if (kind === 'parse') return <DumpDemo key={t.onboarding.s1Dump} />;
 
   if (kind === 'bell') {
     const items: { icon: IconName; text: string }[] = [
@@ -184,23 +183,25 @@ function Demo({ kind }: { kind: 'parse' | 'bell' | 'swipe' }) {
   );
 }
 
-/** Typing speed of the example, ms per letter; how long the parsed task stays before the next round. */
-const TYPE_MS = 55;
-const HOLD_MS = 2600;
+/** Typing speed of the example, ms per letter; how long the tasks stay before the next round. */
+const TYPE_MS = 38;
+const HOLD_MS = 3200;
+/** The tasks appear one after another, this far apart. */
+const STAGGER_MS = 180;
 
 /**
- * The example phrase types itself, then turns into the task it means: title and reminder time.
- * Loops while the intro is open; with Reduce Motion on it is shown finished and still.
+ * One rambling phrase types itself, then falls apart into the three tasks it holds, each with its
+ * time or list: the brain dump in four seconds. Loops while the intro is open; with Reduce Motion
+ * it is shown finished and still.
  */
-function ParseDemo() {
+function DumpDemo() {
   const theme = useTheme();
   const t = useT();
   const reduce = useReducedMotion();
-  const example = t.onboarding.s1Example;
-  const parsed = parseQuickInput(example);
-  const [typed, setTyped] = useState(reduce ? example.length : 0);
+  const phrase = t.onboarding.s1Dump;
+  const [typed, setTyped] = useState(reduce ? phrase.length : 0);
   const [round, setRound] = useState(0);
-  const done = typed >= example.length;
+  const done = typed >= phrase.length;
 
   useEffect(() => {
     if (reduce) return;
@@ -213,38 +214,56 @@ function ParseDemo() {
     return () => clearTimeout(timer);
   }, [typed, done, reduce]);
 
-  const result = (
-    <>
-      <AppText variant="bodyStrong">{parsed.title}</AppText>
-      {parsed.remindAt ? (
-        <View style={styles.row}>
-          <Icon name="bell.fill" size={13} color="accent" />
-          <AppText variant="caption" color="accent">
-            {formatWhen(parsed.remindAt)}
+  const [now] = useState(() => Date.now());
+  const friday = addDays(now, (5 - new Date(now).getDay() + 7) % 7 || 7).getTime();
+  const [call, batteries, report] = t.onboarding.s1Tasks;
+  const tasks: { title: string; when?: string; list: string; color: string }[] = [
+    { title: call, when: formatWhen(atTime(addDays(now, 1), 10).getTime(), now), list: t.lists.defaults.personal, color: theme.success },
+    { title: batteries, list: t.lists.defaults.personal, color: theme.success },
+    { title: report, when: formatDayHeader(friday, now), list: t.lists.defaults.work, color: theme.accent },
+  ];
+
+  const rows = (animate: boolean) =>
+    tasks.map((task, i) => (
+      <Animated.View
+        key={`${round}_${i}`}
+        entering={animate && !reduce ? FadeInDown.delay(i * STAGGER_MS).duration(300) : undefined}
+        style={styles.task}>
+        <Icon name="circle" size={16} color="textSecondary" />
+        <View style={styles.flex}>
+          <AppText variant="bodyStrong" numberOfLines={1}>
+            {task.title}
           </AppText>
+          <View style={styles.row}>
+            {task.when ? (
+              <>
+                <Icon name="bell.fill" size={11} color="accent" />
+                <AppText variant="caption" color="accent">
+                  {task.when}
+                </AppText>
+              </>
+            ) : null}
+            <View style={[styles.listDot, { backgroundColor: task.color }]} />
+            <AppText variant="caption" color="textSecondary">
+              {task.list}
+            </AppText>
+          </View>
         </View>
-      ) : null}
-    </>
-  );
+      </Animated.View>
+    ));
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface }]}>
       <View style={styles.row}>
         <Icon name="mic.fill" size={14} color="textSecondary" />
-        <AppText color="textSecondary" style={styles.flex}>
-          {example.slice(0, typed)}
+        <AppText color="textSecondary" style={styles.flex} numberOfLines={3}>
+          {phrase.slice(0, typed)}
           {done ? '' : '▍'}
         </AppText>
       </View>
       <View style={[styles.hr, { backgroundColor: theme.border }]} />
-      {/* The result keeps its space while hidden, so the card does not jump when it appears. */}
-      {done ? (
-        <Animated.View key={round} entering={reduce ? undefined : FadeInDown.duration(320)} style={styles.result}>
-          {result}
-        </Animated.View>
-      ) : (
-        <View style={[styles.result, styles.hidden]}>{result}</View>
-      )}
+      {/* The tasks keep their space while hidden, so the card does not jump when they appear. */}
+      {done ? <View style={styles.result}>{rows(true)}</View> : <View style={[styles.result, styles.hidden]}>{rows(false)}</View>}
     </View>
   );
 }
@@ -265,6 +284,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
   result: { gap: Spacing.sm },
+  task: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  listDot: { width: 7, height: 7, borderRadius: 4, marginLeft: 4 },
   hidden: { opacity: 0 },
   swipeDemo: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'stretch', marginTop: Spacing.lg, gap: 6 },
   swipeSide: { width: 52, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },

@@ -17,6 +17,9 @@ import { startSync } from '@/features/sync/engine';
 import { startWidgets } from '@/features/widgets';
 import { AppIntentsHost } from '@/features/intents/host';
 import { loadAccent } from '@/features/appearance/accent';
+import { startBriefs } from '@/features/reminders/brief';
+import { startAgent } from '@/features/agent/agent';
+import { loadSounds } from '@/features/sounds/sounds';
 import { isOnboarded } from '@/features/onboarding/state';
 import { tr, useT } from '@/i18n';
 import { loadLang } from '@/i18n/persist';
@@ -53,11 +56,14 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
       try {
         await withTimeout(initDatabase(), 10_000, tr().boot.dbTimeout);
         await Promise.all([loadAccent().catch(() => {}), loadLang().catch(() => {}).then(onLang)]);
+        void loadSounds().catch(() => {});
         setOnboarded(await isOnboarded().catch(() => true));
         startAccount();
         startBilling();
         startSync();
         startWidgets();
+        startBriefs();
+        startAgent();
         setReady(true);
       } catch (e) {
         console.error('[boot] database', e);

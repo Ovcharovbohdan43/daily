@@ -88,3 +88,14 @@ test('notification texts follow the language', () => {
   assert.equal(r.fires[0].title, 'Important: Passport');
   applyLang('ru');
 });
+
+test('morning digest uses an AI brief only while it matches the day\'s tasks', () => {
+  const tasks = [t({ id: 'r', title: 'Отчёт', remindAt: new Date('2026-12-10T11:00').getTime() })];
+  const plain = planFires(tasks, now, settings).digests[0];
+  assert.equal(plain.body, '11:00 Отчёт');
+  const briefs = { [String(plain.day)]: { sig: plain.sig, text: 'Главное завтра отчёт в 11.' } };
+  assert.equal(planFires(tasks, now, settings, briefs).digests[0].body, 'Главное завтра отчёт в 11.');
+  // Another task appeared: the old text no longer describes the day, the list comes back.
+  const more = [...tasks, t({ id: 'm', title: 'Позвонить маме', remindAt: new Date('2026-12-10T18:00').getTime() })];
+  assert.equal(planFires(more, now, settings, briefs).digests[0].body, '11:00 Отчёт\n18:00 Позвонить маме');
+});

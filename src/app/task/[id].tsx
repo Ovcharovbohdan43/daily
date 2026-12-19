@@ -22,6 +22,7 @@ import { DateTimeSheet } from "@/components/date-time-sheet";
 import { Icon } from "@/components/icon";
 import { KeyboardBar } from "@/components/keyboard-bar";
 import { OptionRow, OptionSeparator } from "@/components/option-row";
+import { AskDaily } from "@/components/ask-daily";
 import { SmartActions } from "@/components/smart-actions";
 import { TaskChecklist } from "@/components/task-checklist";
 import { ChecklistTools } from "@/components/task-checklist-tools";
@@ -48,6 +49,8 @@ import {
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
 import { addDays, atTime, formatWhen } from "@/lib/dates";
+
+import { playSound } from '@/features/sounds/sounds';
 
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -137,6 +140,7 @@ export default function TaskScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (done) await reopenWithUndo(task.id);
     else {
+      playSound('task-done');
       if (task.repeatRule === "none") router.back();
       await completeWithUndo(task.id);
     }
@@ -422,6 +426,8 @@ export default function TaskScreen() {
           <Section icon="paperclip" title={t.task.photos}>
             <TaskPhotos taskId={task.id} />
           </Section>
+
+          {!done ? <AskDaily title={task.title} /> : null}
 
           <View style={styles.actions}>
             <Pressable

@@ -67,11 +67,28 @@ export function onAccountChange(fn: () => void): () => void {
 let lastSession: Session | null = null;
 
 /** Pro status from the server; falls back to the cached value when offline. */
+let lastTouch = 0;
+/** «In use now», at most once an hour (profiles.last_seen_at: who really uses the app; see migration _activity). */
+function touchActive() {
+  const now = Date.now();
+  if (now - lastTouch < 60 * 60_000) return;
+  lastTouch = now;
+  supabase.rpc('touch_active').then(
+    ({ error }) => {
+      if (error) lastTouch = 0;
+    },
+    () => {
+      lastTouch = 0;
+    },
+  );
+}
+
 export async function refreshProfile(): Promise<void> {
   const uid = state.userId;
   if (!uid) return;
   const token = await accessToken();
   if (!token) return;
+  touchActive();
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=pro_until&id=eq.${uid}`, {
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },

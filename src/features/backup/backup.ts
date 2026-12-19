@@ -4,6 +4,7 @@ import * as Sharing from 'expo-sharing';
 
 import { db, getMeta, setMeta } from '@/db/client';
 import { loadAccent } from '@/features/appearance/accent';
+import { loadSounds } from '@/features/sounds/sounds';
 import { reindexMemories } from '@/features/memory/repository';
 import { tr } from '@/i18n';
 import { loadLang } from '@/i18n/persist';
@@ -121,7 +122,7 @@ export async function restoreBackup(data: BackupFile): Promise<void> {
       }
     }
   });
-  await Promise.all([loadAccent().catch(() => {}), loadLang().catch(() => {}), reindexMemories()]);
+  await Promise.all([loadAccent().catch(() => {}), loadLang().catch(() => {}), loadSounds().catch(() => {}), reindexMemories()]);
   emit('tasks:changed'); // re-queries every screen and rebuilds the notification queue
 }
 

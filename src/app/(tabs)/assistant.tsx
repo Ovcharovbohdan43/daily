@@ -15,7 +15,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { AgentAnswers } from '@/components/agent-note';
 import { AppText } from '@/components/app-text';
 import { Chip } from '@/components/chip';
 import { DailyAvatar } from '@/components/daily-avatar';
@@ -28,9 +30,11 @@ import { Radius, Spacing } from '@/constants/theme';
 import { offerForLimit } from '@/features/account/upsell';
 import { useAccount } from '@/features/account/session';
 import { creditsLeft, useAiStatus } from '@/features/account/wallet';
+import { markSeen, refreshInbox, useAgent, type AgentMessage } from '@/features/agent/agent';
 import { AiError, transcribeAudio } from '@/features/ai/client';
 import { ensureAiConsent } from '@/features/ai/consent';
 import {
+  addNote,
   chatConfigured,
   loadChat,
   MAX_INPUT_CHARS,
@@ -45,21 +49,35 @@ import {
   type ChatState,
 } from '@/features/chat/session';
 import type { ChatAction } from '@/features/chat/tools';
+import { takePendingQuestion } from '@/features/chat/ask';
 import { isAssistantIntroSeen } from '@/features/onboarding/state';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { showActionSheet } from '@/lib/action-sheet';
 
 type Item =
   | { key: string; type: 'user'; text: string }
   | { key: string; type: 'assistant'; text: string; first?: boolean }
   | { key: string; type: 'action'; action: ChatAction }
+  | { key: string; type: 'answers'; message: AgentMessage }
   | { key: string; type: 'status'; status: Exclude<ChatState['status'], 'idle'>; first?: boolean }
   | { key: string; type: 'error'; code: ChatErrorCode; detail?: string };
 
 /** Conversation → rows: user words, assistant text, one card per change; thinking and tool plumbing hidden. */
-function toItems(chat: ChatState): Item[] {
+function toItems(chat: ChatState, inbox: AgentMessage[]): Item[] {
   const items: Item[] = [];
+  // Messages Daily wrote first, answered: in their place in the conversation, cards under them.
+  const notesBefore = (i: number) => {
+    for (const n of chat.notes) {
+      if (n.after !== i) continue;
+      items.push({ key: `n${n.id}`, type: 'assistant', text: n.text });
+      const waiting = inbox.find((m) => m.id === n.id);
+      if (waiting) items.push({ key: `q${n.id}`, type: 'answers', message: waiting });
+      for (const id of n.actionIds) if (chat.actions[id]) items.push({ key: id, type: 'action', action: chat.actions[id] });
+    }
+  };
   chat.messages.forEach((m, i) => {
+    notesBefore(i);
     if (m.role === 'user') {
       // Tool results are user messages too; only messages with typed words are shown.
       const hasWords = typeof m.content === 'string' || (m.content ?? []).some((b) => b.type === 'text');
@@ -77,6 +95,7 @@ function toItems(chat: ChatState): Item[] {
       else if (b.type === 'tool_use' && chat.actions[b.id]) items.push({ key: b.id, type: 'action', action: chat.actions[b.id] });
     });
   });
+  notesBefore(chat.messages.length);
   if (chat.streaming.trim()) items.push({ key: 'stream', type: 'assistant', text: chat.streaming.trim() });
   if (chat.status !== 'idle' && !chat.streaming.trim()) items.push({ key: 'status', type: 'status', status: chat.status });
   else if (chat.error) items.push({ key: 'error', type: 'error', code: chat.error.code, detail: chat.error.detail });
@@ -106,7 +125,8 @@ function AssistantScreen() {
   const ai = useAiStatus();
   const credits = creditsLeft(ai);
   const chat = useChat();
-  const items = useMemo(() => toItems(chat), [chat]);
+  const agent = useAgent();
+  const items = useMemo(() => toItems(chat, agent.inbox), [chat, agent.inbox]);
   const list = useRef<FlatList<Item>>(null);
   const [draft, setDraft] = useState('');
   const [transcribing, setTranscribing] = useState(false);
@@ -116,9 +136,15 @@ function AssistantScreen() {
   /** Bottom edge of the chat area in window coordinates, for the keyboard overlap. */
   const boxBottom = useRef(0);
   const liftStyle = useKeyboardLift(boxBottom);
+  const [chatLoaded, setChatLoaded] = useState(false);
   useEffect(() => {
-    void loadChat();
+    void loadChat().finally(() => setChatLoaded(true));
   }, []);
+  // Each message Daily wrote first joins the conversation where it stands now, its buttons under it.
+  // Only after the saved chat is restored, so it lands after it and does not stop the restore.
+  useEffect(() => {
+    if (chatLoaded) for (const m of agent.inbox) addNote(m.id, m.text);
+  }, [chatLoaded, agent.inbox]);
   // First visit: explain who Daily is before the first chat. On focus, not on mount: native tabs
   // mount every tab at launch, so a mount effect would open the intro right after onboarding.
   const introOpening = useRef(false);
@@ -177,6 +203,31 @@ function AssistantScreen() {
     void sendMessage(text);
   };
 
+  // A question asked from a task's screen: sent once the chat is usable (signed in, Pro or credits).
+  const usable = chatConfigured() && account.status === 'signedIn' && (account.pro || (ai != null && ai.bought > 0));
+  useFocusEffect(
+    useCallback(() => {
+      if (!usable || busy) return;
+      const q = takePendingQuestion();
+      if (q) void send(q);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- `send` is recreated each render; run on focus and when access changes
+    }, [usable, busy]),
+  );
+
+  // Messages the server-side Daily wrote first: fetched when the tab opens, then no longer «new».
+  useFocusEffect(
+    useCallback(() => {
+      void refreshInbox().then(markSeen);
+    }, []),
+  );
+  // One arriving while the chat is open is seen at once (no dot on the tab being looked at).
+  const unseen = agent.inbox.filter((m) => m.status === 'new').length;
+  useFocusEffect(
+    useCallback(() => {
+      if (unseen) markSeen();
+    }, [unseen]),
+  );
+
   const headerBtn = (icon: Parameters<typeof Icon>[0]['name'], label: string, onPress: () => void) => (
     <Pressable
       onPress={() => {
@@ -190,10 +241,17 @@ function AssistantScreen() {
     </Pressable>
   );
   const help = headerBtn('questionmark', t.chat.help, () => router.push('/assistant-intro'));
+  // Help and memory are occasional: one «…» for both, so the header keeps only what is used often.
+  const more = headerBtn('ellipsis', t.chat.menu, () => {
+    const options = [t.chat.help, t.chat.memory, t.common.cancel];
+    showActionSheet({ options, cancelButtonIndex: 2 }, (i) => {
+      if (i === 0) router.push('/assistant-intro');
+      if (i === 1) router.push('/memory');
+    });
+  });
   const action = (
     <View style={styles.headerActions}>
-      {help}
-      {headerBtn('brain.head.profile', t.chat.memory, () => router.push('/memory'))}
+      {more}
       {chat.messages.length > 0 ? headerBtn('square.and.pencil', t.chat.newChat, newChat) : null}
     </View>
   );
@@ -231,8 +289,9 @@ function AssistantScreen() {
   }
 
   return (
-    <Screen title={t.chat.title} action={action}>
+    <Screen title={t.chat.title} action={action} compact>
       <Animated.View style={[styles.flex, liftStyle]} onLayout={measure} ref={box}>
+        <View style={styles.flex}>
         <FlatList
           ref={list}
           data={items}
@@ -241,6 +300,8 @@ function AssistantScreen() {
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+          // The list gets shorter when the follow-up chips appear: keep the last reply in view.
+          onLayout={() => list.current?.scrollToEnd({ animated: false })}
           ListHeaderComponent={
             chat.notice === 'fresh' ? (
               <AppText variant="caption" color="textSecondary" style={styles.notice}>
@@ -249,8 +310,25 @@ function AssistantScreen() {
             ) : undefined
           }
           ListEmptyComponent={<Intro onPick={send} />}
-          renderItem={({ item }) => <Row item={item} />}
+          // After a reply, a few next steps right under it: they scroll with the chat instead of
+          // taking a fixed strip (the empty chat shows them large instead).
+          ListFooterComponent={
+            chat.messages.length > 0 && !busy && agent.inbox.length === 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.followUpsBar} contentContainerStyle={styles.followUps}>
+                {pickSuggestions(t.chat.suggestions, new Date().getHours()).slice(0, 3).map((s) => (
+                  <Chip key={s} label={s} onPress={() => send(s)} />
+                ))}
+              </ScrollView>
+            ) : undefined
+          }
+          renderItem={({ item }) =>
+            item.type === 'answers' ? <AgentAnswers message={item.message} onDiscuss={(q) => void send(q)} /> : <Row item={item} />
+          }
         />
+          {/* Messages fade out under the title and above the input instead of being cut off. */}
+          <EdgeFade edge="top" color={theme.background} />
+          <EdgeFade edge="bottom" color={theme.background} />
+        </View>
         {credits != null && credits <= 50 ? (
           <Pressable onPress={() => router.push('/paywall')} hitSlop={6}>
             <AppText variant="caption" color={credits <= 10 ? 'danger' : 'textSecondary'} style={styles.remaining}>
@@ -262,7 +340,7 @@ function AssistantScreen() {
             {t.chat.remaining(chat.remaining)}
           </AppText>
         ) : null}
-        <View style={[styles.inputBar, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
+        <View style={[styles.inputBar, { backgroundColor: theme.background }]}>
           <TextInput
             ref={input}
             value={draft}
@@ -341,11 +419,57 @@ function useKeyboardLift(bottom: { current: number }) {
   return useAnimatedStyle(() => ({ paddingBottom: pad.value }));
 }
 
+/** Height of the soft edge where messages fade into the background. */
+const FADE = 24;
+
+/** A strip that goes from the background colour to transparent: a soft edge over the scrolling chat. */
+function EdgeFade({ edge, color }: { edge: 'top' | 'bottom'; color: string }) {
+  const id = `fade_${edge}`;
+  return (
+    <Svg pointerEvents="none" style={[styles.fade, edge === 'top' ? styles.fadeTop : styles.fadeBottom]} width="100%" height={FADE}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1={edge === 'top' ? '0' : '1'} x2="0" y2={edge === 'top' ? '1' : '0'}>
+          <Stop offset="0" stopColor={color} stopOpacity={1} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height={FADE} fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
 /** Four starters that fit the time of day: planning in the morning, a review in the evening. */
 function pickSuggestions(s: ReturnType<typeof useT>['chat']['suggestions'], hour: number): string[] {
   const first = hour < 12 ? s.plan : hour >= 18 ? s.review : s.today;
   const second = hour >= 18 ? s.tomorrow : hour < 12 ? s.today : s.overdue;
   return [first, second, s.checklist, s.memory];
+}
+
+/** «- », «• » or «1. » at the start of a line: an item of a list. */
+const BULLET = /^\s*(?:[-•*]|(\d+)[.)])\s+(.*)$/;
+
+/** A reply as text, with list lines shown as a real list (a dot or the number, the text hanging beside it). */
+function BotText({ text }: { text: string }) {
+  const lines = text.split('\n');
+  if (!lines.some((l) => BULLET.test(l))) return <AppText selectable>{text}</AppText>;
+  return (
+    <View style={styles.botText}>
+      {lines.map((line, i) => {
+        const m = BULLET.exec(line);
+        if (!m) return line.trim() ? <AppText key={i} selectable>{line}</AppText> : null;
+        return (
+          <View key={i} style={styles.bulletRow}>
+            <AppText color="textSecondary" style={styles.bulletMark}>
+              {m[1] ? `${m[1]}.` : '•'}
+            </AppText>
+            <AppText selectable style={styles.flex}>
+              {m[2]}
+            </AppText>
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 function Intro({ onPick }: { onPick: (text: string) => void }) {
@@ -365,7 +489,7 @@ function Intro({ onPick }: { onPick: (text: string) => void }) {
 
 const ENTER = FadeInDown.duration(320).easing(Easing.bezier(0.22, 1, 0.36, 1)).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
 
-function Row({ item }: { item: Item }) {
+function Row({ item }: { item: Exclude<Item, { type: 'answers' }> }) {
   const theme = useTheme();
   const t = useT();
   const reduced = useReducedMotion();
@@ -385,7 +509,7 @@ function Row({ item }: { item: Item }) {
       <Animated.View entering={entering} style={styles.botRow}>
         {item.first ? <DailyAvatar /> : <View style={styles.avatarSpace} />}
         <View style={[styles.bubble, styles.botBubble, styles.botBubbleInRow, { backgroundColor: theme.surface }]}>
-          <AppText selectable>{item.text}</AppText>
+          <BotText text={item.text} />
         </View>
       </Animated.View>
     );
@@ -548,9 +672,18 @@ const styles = StyleSheet.create({
   notice: { textAlign: 'center', paddingVertical: Spacing.sm },
   remaining: { textAlign: 'center', paddingVertical: Spacing.xs },
   offer: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: 120, gap: Spacing.md },
-  list: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg, gap: Spacing.sm, flexGrow: 1 },
+  list: { paddingHorizontal: Spacing.lg, paddingTop: FADE / 2, paddingBottom: FADE, gap: Spacing.sm, flexGrow: 1 },
   intro: { gap: Spacing.lg },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, justifyContent: 'center' },
+  /** A horizontal ScrollView in a column grows to fill it: keep the strip as tall as its chips. */
+  followUpsBar: { flexGrow: 0, flexShrink: 0, marginHorizontal: -Spacing.lg, marginTop: Spacing.xs },
+  followUps: { gap: Spacing.sm, paddingHorizontal: Spacing.lg, alignItems: 'center' },
+  fade: { position: 'absolute', left: 0, right: 0, height: FADE },
+  fadeTop: { top: 0 },
+  fadeBottom: { bottom: 0 },
+  botText: { gap: 4 },
+  bulletRow: { flexDirection: 'row', gap: 6 },
+  bulletMark: { minWidth: 14 },
   bubble: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
   userBubble: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },
   botBubble: { alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
@@ -565,7 +698,7 @@ const styles = StyleSheet.create({
   errorText: { textAlign: 'center' },
   dots: { flexDirection: 'row', gap: 4 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs, paddingBottom: Spacing.sm },
   input: { flex: 1, fontSize: 17, lineHeight: 22, maxHeight: 120, minHeight: 40, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 9, borderRadius: 20 },
   sendBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
 });

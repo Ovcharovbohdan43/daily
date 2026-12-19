@@ -97,6 +97,11 @@ export function TodaySummary({
               </View>
             ) : null}
           </View>
+          {complete ? (
+            <AppText variant="caption" color="textSecondary">
+              {t.today.progressDone(done, total)}
+            </AppText>
+          ) : null}
           <WeekBars week={week} />
         </View>
         <Icon name="chevron.right" size={13} color="textSecondary" />
@@ -156,7 +161,7 @@ export function TodaySummary({
   );
 }
 
-/** The last seven days as small bars; today is Daily's pink, with the weekday letters under them. */
+/** The last seven days as small bars (a dot for a day with nothing done); today in full accent, with the weekday letters under them. */
 function WeekBars({ week }: { week: { day: number; count: number }[] | undefined }) {
   const theme = useTheme();
   const lang = useLang();
@@ -173,8 +178,9 @@ function WeekBars({ week }: { week: { day: number; count: number }[] | undefined
                   styles.weekBar,
                   {
                     height: d.count > 0 ? 6 + (d.count / max) * 22 : 4,
-                    backgroundColor: d.count === 0 ? theme.surfaceMuted : today ? DAILY.pink : theme.accent,
-                    opacity: d.count === 0 || today ? 1 : 0.55,
+                    width: d.count > 0 ? 8 : 4,
+                    backgroundColor: d.count === 0 ? theme.textSecondary : theme.accent,
+                    opacity: d.count === 0 ? 0.35 : today ? 1 : 0.5,
                   },
                 ]}
               />
