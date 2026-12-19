@@ -15,6 +15,7 @@ import { takePendingDrafts } from '@/features/ai/store';
 import { pickAttachments } from '@/features/attachments/storage';
 import { isImageMime } from '@/features/attachments/types';
 import { useLists } from '@/features/lists/hooks';
+import { playSound } from '@/features/sounds/sounds';
 import { askPreRemind, askTime, askTimeOfDay, CANCELLED, confirmFreeTime } from '@/features/tasks/ask';
 import { preRemindLabel, repeatLabel, type Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -131,6 +132,7 @@ export default function AiReviewScreen() {
       if (!ready) return;
       await saveDrafts(ready);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      playSound('task-created');
       router.back();
     } finally {
       setSaving(false);
@@ -255,6 +257,18 @@ export default function AiReviewScreen() {
                   ))}
                 </ScrollView>
               ) : null}
+              {d.duplicateOf ? (
+                <Pressable
+                  onPress={() => patch(d.key, { include: !d.include })}
+                  style={[styles.twin, { backgroundColor: theme.surfaceMuted }]}
+                  accessibilityRole="button">
+                  <Icon name="doc.on.clipboard" size={13} color="textSecondary" />
+                  <AppText variant="caption" color="textSecondary" style={styles.flex}>
+                    {t.ai.duplicate(d.duplicateOf)}
+                    {d.include ? '' : ` ${t.ai.duplicateAdd}`}
+                  </AppText>
+                </Pressable>
+              ) : null}
               {d.notes ? (
                 <AppText variant="caption" color="textSecondary">
                   {d.notes}
@@ -302,6 +316,7 @@ const styles = StyleSheet.create({
   fileThumb: { alignItems: 'center', justifyContent: 'center', gap: 2, padding: 4 },
   fileName: { fontSize: 10, lineHeight: 12, textAlign: 'center' },
   unattach: { position: 'absolute', top: -6, right: -6 },
+  twin: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 32, paddingHorizontal: 9, paddingVertical: 6, borderRadius: Radius.md },
   flex: { flex: 1 },
 });
 

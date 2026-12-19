@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
+import { playSound } from '@/features/sounds/sounds';
 import { addChecklistItem, deleteChecklistItem, listChecklist, toggleChecklistItem } from '@/features/tasks/checklist';
 import { useLiveQuery } from '@/features/tasks/hooks';
 import type { ChecklistItem } from '@/features/tasks/types';
@@ -34,6 +35,7 @@ export function TaskChecklist({ taskId }: { taskId: string }) {
             hitSlop={10}
             onPress={() => {
               Haptics.selectionAsync();
+              if (!item.done) playSound('checklist');
               toggleChecklistItem(item.id, !item.done);
             }}>
             <Icon name={item.done ? 'checkmark.square.fill' : 'square'} size={22} color={item.done ? 'success' : 'textSecondary'} />

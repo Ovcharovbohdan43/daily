@@ -25,6 +25,7 @@ import {
 } from '@/features/account/session';
 import { openCustomerCenter, purchasesAvailable } from '@/features/account/purchases';
 import { syncPurchases, useAiStatus } from '@/features/account/wallet';
+import { setAgentEnabled, useAgent } from '@/features/agent/agent';
 import { disableSync, enableSync, syncNow, useSync } from '@/features/sync/engine';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -326,6 +327,50 @@ function CodeStep({ kind, email, onBack }: { kind: 'confirm' | 'reset'; email: s
   );
 }
 
+/** «Дейли пишет первым»: the server-side Daily (Pro, needs sync). Turning it on asks for consent. */
+function AgentCard() {
+  const t = useT();
+  const theme = useTheme();
+  const account = useAccount();
+  const sync = useSync();
+  const agent = useAgent();
+  const [busy, setBusy] = useState(false);
+
+  const apply = async (on: boolean) => {
+    setBusy(true);
+    const r = await setAgentEnabled(on);
+    setBusy(false);
+    if (r === 'no_permission') Alert.alert(tr().agent.noPermission);
+    else if (r === 'failed') Alert.alert(tr().agent.failed);
+  };
+
+  const toggle = (on: boolean) => {
+    const s = tr().agent;
+    if (!on) return void apply(false);
+    if (!account.pro) return void router.push('/paywall');
+    if (!sync.enabled) return void Alert.alert(s.needSync);
+    Alert.alert(s.enableTitle, s.enableBody, [
+      { text: tr().common.cancel, style: 'cancel' },
+      { text: s.enable, onPress: () => void apply(true) },
+    ]);
+  };
+
+  return (
+    <>
+      <View style={[styles.card, { backgroundColor: theme.surface }]}>
+        <View style={styles.row}>
+          <Icon name="sparkles" size={22} color="accent" />
+          <AppText style={styles.flex}>{t.agent.toggle}</AppText>
+          {busy ? <ActivityIndicator /> : <Switch value={!!agent.enabled} onValueChange={toggle} />}
+        </View>
+      </View>
+      <AppText variant="caption" color="textSecondary" style={styles.note}>
+        {t.agent.hint}
+      </AppText>
+    </>
+  );
+}
+
 /** Sync between devices: a switch, the state of the last run and «Sync now». */
 function SyncCard() {
   const t = useT();
@@ -515,6 +560,7 @@ function SignedIn() {
       </AppText>
 
       <SyncCard />
+      <AgentCard />
 
       <View style={[styles.card, { backgroundColor: theme.surface }]}>
         <Pressable onPress={askSignOut} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>

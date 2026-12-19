@@ -39,7 +39,16 @@ export interface PlannedDigest {
   fireAt: number;
   title: string;
   body: string;
+  /** Start of the digest's day: the key of its AI brief. */
+  day: number;
+  /** Fingerprint of the day's tasks: a brief written for another list is not used. */
+  sig: string;
+  /** The day's tasks as «09:00 Title» lines (what an AI brief is written from). */
+  lines: string[];
 }
+
+/** An AI-written morning text for one day (features/reminders/brief.ts), valid while `sig` matches. */
+export type Briefs = Record<string, { sig: string; text: string }>;
 
 function hash(s: string): string {
   let h = 5381;
@@ -52,6 +61,7 @@ export function planFires(
   tasks: Task[],
   now: number,
   settings: ReminderSettings,
+  briefs: Briefs = {},
 ): { fires: PlannedFire[]; digests: PlannedDigest[]; overflow: boolean; overdueNow: number } {
   const all: PlannedFire[] = [];
   const dueByDay = new Map<number, { at: number; title: string }[]>();
@@ -159,9 +169,15 @@ export function planFires(
       if (items.length === 0) continue;
       const n = items.length;
       const title = tr().notif.digestTitle(n);
-      const shown = items.slice(0, 4).map((x) => `${formatTime(x.at)} ${x.title}`);
-      const body = shown.join('\n') + (n > 4 ? `\n${tr().notif.digestMore(n - 4)}` : '');
-      digests.push({ id: `${DIGEST_PREFIX}${fireAt}_${hash(title + body)}`, fireAt, title, body });
+      const lines = items.map((x) => `${formatTime(x.at)} ${x.title}`);
+      const day = startOfDay(fireAt).getTime();
+      const sig = hash(lines.join('\n'));
+      // Daily's own words for the day when they were written for exactly these tasks; else the list.
+      const brief = briefs[String(day)];
+      const body = brief && brief.sig === sig && brief.text.trim()
+        ? brief.text.trim()
+        : lines.slice(0, 4).join('\n') + (n > 4 ? `\n${tr().notif.digestMore(n - 4)}` : '');
+      digests.push({ id: `${DIGEST_PREFIX}${fireAt}_${hash(title + body)}`, fireAt, title, body, day, sig, lines });
       if (digests.length >= DIGEST_DAYS) break;
     }
   }

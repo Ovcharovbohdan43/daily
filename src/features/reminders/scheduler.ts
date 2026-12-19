@@ -1,12 +1,17 @@
 import * as Notifications from 'expo-notifications';
 
+import { getMeta, setMeta } from '@/db/client';
 import { listWithReminders } from '@/features/tasks/repository';
 import { tr } from '@/i18n';
 import { MINUTE } from '@/lib/dates';
 
-import { TASK_CATEGORY } from './notifications';
+import { readBriefs } from './briefs-store';
+import { REMINDER_SOUND, TASK_CATEGORY } from './notifications';
 import { OUR_PREFIXES, planFires, WARNING_PREFIX } from './plan';
 import { getReminderSettings } from './settings';
+
+/** Bump when REMINDER_SOUND changes (see notifications.ts). */
+const SOUND_VERSION = 'daily-1';
 
 export { DIGEST_DAYS, IOS_LIMIT, planFires, WINDOW } from './plan';
 
@@ -48,8 +53,8 @@ const dateTrigger = (date: number): Notifications.NotificationTriggerInput => ({
 
 async function doSync(): Promise<void> {
   const now = Date.now();
-  const [tasks, settings] = await Promise.all([listWithReminders(), getReminderSettings()]);
-  const { fires, digests, overflow, overdueNow } = planFires(tasks, now, settings);
+  const [tasks, settings, briefs] = await Promise.all([listWithReminders(), getReminderSettings(), readBriefs()]);
+  const { fires, digests, overflow, overdueNow } = planFires(tasks, now, settings, briefs);
   await Notifications.setBadgeCountAsync(overdueNow).catch(() => {});
 
   const desired = new Map<string, Notifications.NotificationRequestInput>();
@@ -59,7 +64,7 @@ async function doSync(): Promise<void> {
       content: {
         title: f.early ? `${tr().notif.earlyPrefix}: ${f.title}` : f.title,
         body: f.body,
-        sound: 'default',
+        sound: REMINDER_SOUND,
         badge: f.badge,
         categoryIdentifier: TASK_CATEGORY,
         // Needs the time-sensitive entitlement (app.json); without it iOS delivers as «active».
@@ -72,7 +77,7 @@ async function doSync(): Promise<void> {
   for (const d of digests) {
     desired.set(d.id, {
       identifier: d.id,
-      content: { title: d.title, body: d.body, sound: 'default', data: { kind: 'digest' } },
+      content: { title: d.title, body: d.body, sound: REMINDER_SOUND, data: { kind: 'digest' } },
       trigger: dateTrigger(d.fireAt),
     });
   }
@@ -87,7 +92,7 @@ async function doSync(): Promise<void> {
       content: {
         title: tr().notif.refillTitle,
         body: tr().notif.refillBody,
-        sound: 'default',
+        sound: REMINDER_SOUND,
         data: { kind: 'refill' },
       },
       trigger: dateTrigger(at),
@@ -97,6 +102,14 @@ async function doSync(): Promise<void> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   const ours = scheduled.filter((n) => OUR_PREFIXES.some((p) => n.identifier.startsWith(p)));
   const existing = new Set(ours.map((n) => n.identifier));
+
+  // Queued reminders keep the sound they were scheduled with: after a sound change, queue them all again once.
+  if ((await getMeta('reminderSound').catch(() => null)) !== SOUND_VERSION) {
+    for (const n of ours) await Notifications.cancelScheduledNotificationAsync(n.identifier);
+    existing.clear();
+    ours.length = 0;
+    await setMeta('reminderSound', SOUND_VERSION).catch(() => {});
+  }
 
   for (const n of ours) {
     if (!desired.has(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier);

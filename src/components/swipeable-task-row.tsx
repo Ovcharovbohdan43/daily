@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import Swipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { Radius, Spacing } from '@/constants/theme';
+import { playSound } from '@/features/sounds/sounds';
 import { completeWithUndo, reopenWithUndo } from '@/features/tasks/actions';
 import { askSnooze } from '@/features/tasks/snooze-options';
 import type { Task } from '@/features/tasks/types';
@@ -32,7 +33,10 @@ export function SwipeableTaskRow(props: { task: Task; now: number; timeOnly?: bo
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       ref.current?.close();
       if (done) await reopenWithUndo(task.id);
-      else await completeWithUndo(task.id);
+      else {
+        playSound('task-done');
+        await completeWithUndo(task.id);
+      }
     } else {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       await askSnooze(task.id, task.title);

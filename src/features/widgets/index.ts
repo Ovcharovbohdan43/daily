@@ -38,7 +38,7 @@ function widgets(): Widgets | null {
   return mod;
 }
 
-const DEFAULT_ACCENT = '#2F6BFF';
+const DEFAULT_ACCENT = '#E0466B';
 const MAX_TASKS = 12;
 
 export const taskKey = (t: Pick<Task, 'id' | 'remindAt'>) => `${t.id}@${t.remindAt ?? 'n'}`;

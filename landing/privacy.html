@@ -50,6 +50,9 @@
       <h3>Синхронизация устройств (Pro)</h3>
       <p>Выключена, пока вы сами не включите её в разделе «Аккаунт». Тогда задачи, списки, чек-листы, заметки дня, шаблоны и факты из памяти ассистента хранятся на нашем сервере (Supabase), привязанные к вашему аккаунту, чтобы появляться на других ваших устройствах. Фото и история чата не передаются. Данные доступны только вашему аккаунту и передаются по зашифрованному соединению. Если выключить синхронизацию, телефон перестаёт обмениваться изменениями; чтобы удалить данные с сервера, удалите аккаунт.</p>
 
+      <h3>«Дейли пишет первым» (Pro)</h3>
+      <p>Выключено, пока вы сами не включите это в разделе «Аккаунт» (нужна синхронизация). Тогда несколько раз в день наш сервер просматривает ваши синхронизированные задачи и, если есть повод (скоро событие, задача давно просрочена, итог недели), отправляет их краткое описание и подходящие факты из памяти ассистента в <b>Anthropic</b>, чтобы написать вам короткое сообщение. Оно приходит push-уведомлением через сервис push-уведомлений <b>Expo</b> и Apple. Для этого мы храним токен уведомлений устройства, часовой пояс и язык, а также сами сообщения Дейли (до их удаления вместе с аккаунтом). Ваши задачи сервер не меняет: предложение применяется на телефоне, только если вы ответите «Да». Выключить можно в любой момент; токен устройства при этом удаляется.</p>
+
       <h3>Аккаунт</h3>
       <p>Аккаунт нужен для ассистента, диктовки и подписки. При входе по почте мы храним адрес почты и пароль в зашифрованном виде. При входе через Apple — идентификатор Apple и почту, которую Apple передаёт (можно скрыть настоящую). Также храним статус подписки и счётчики использования ИИ: сколько запросов и кредитов потрачено за день и месяц.</p>
 
@@ -88,7 +91,7 @@
       <p>Посещения сайта считает Vercel Web Analytics: какие страницы открывают, откуда приходят, с какого устройства, браузера и из какой страны. Он работает без cookies, не хранит IP-адрес и не узнаёт вас при следующих визитах; мы видим только общие цифры. В браузере сохраняется только выбранный язык страницы.</p>
 
       <h2>Где хранятся данные и кто их обрабатывает</h2>
-      <p>Сервер и база данных — Supabase. Обработчики по нашему поручению: Supabase (хранение аккаунтов, синхронизированных данных, обращений и листа ожидания), Resend (письма), Anthropic и OpenAI (ИИ-функции), RevenueCat (покупки), Vercel (сайт). Данные могут обрабатываться за пределами вашей страны. Мы никому не продаём и не передаём данные для рекламы.</p>
+      <p>Сервер и база данных — Supabase. Обработчики по нашему поручению: Supabase (хранение аккаунтов, синхронизированных данных, обращений и листа ожидания), Resend (письма), Anthropic и OpenAI (ИИ-функции), Expo (push-уведомления), RevenueCat (покупки), Vercel (сайт). Данные могут обрабатываться за пределами вашей страны. Мы никому не продаём и не передаём данные для рекламы.</p>
 
       <h2>Основания и сроки</h2>
       <p>Аккаунт, подписка и синхронизация — исполнение договора с вами. ИИ-функции и лист ожидания — ваше согласие. Данные аккаунта храним, пока аккаунт существует; лист ожидания — до запуска и не дольше 12 месяцев после него.</p>
@@ -124,6 +127,9 @@
 
       <h3>Device sync (Pro)</h3>
       <p>Off until you turn it on under Account. Then tasks, lists, checklists, day notes, templates and the assistant's memory facts are stored on our server (Supabase), tied to your account, so they appear on your other devices. Photos and the chat history are not sent. Only your account can access the data, and it travels over an encrypted connection. Turning sync off stops this phone from exchanging changes; to remove the data from the server, delete your account.</p>
+
+      <h3>“Daily writes first” (Pro)</h3>
+      <p>Off until you turn it on under Account (sync is required). Then a few times a day our server looks at your synced tasks and, when there is a reason (an event is coming, a task is long overdue, the week in review), sends a short description of them and relevant facts from the assistant's memory to <b>Anthropic</b> to write you a short message. It arrives as a push notification through the <b>Expo</b> push service and Apple. For this we keep the device's notification token, time zone and language, and Daily's messages (until they are deleted with the account). The server never changes your tasks: a proposal is applied on the phone only if you answer yes. You can turn it off any time; the device token is then deleted.</p>
 
       <h3>Account</h3>
       <p>An account is needed for the assistant, dictation and the subscription. With e-mail sign-in we keep your e&#8209;mail address and your password in hashed form. With Sign in with Apple, your Apple identifier and the e&#8209;mail Apple passes on (you can hide your real one). We also keep your subscription status and AI usage counters: how many requests and credits were used this day and month.</p>
@@ -163,7 +169,7 @@
       <p>Visits to the site are counted by Vercel Web Analytics: which pages are opened, where visitors come from, and their device, browser and country. It uses no cookies, does not store IP addresses and does not recognise you on later visits; we see totals only. Your browser keeps only the page language you chose.</p>
 
       <h2>Where data is stored and who processes it</h2>
-      <p>The server and database run on Supabase. Processors acting for us: Supabase (accounts, synced data, support requests and the waitlist), Resend (e-mail), Anthropic and OpenAI (AI features), RevenueCat (purchases), Vercel (the site). Data may be processed outside your country. We do not sell data or share it for advertising.</p>
+      <p>The server and database run on Supabase. Processors acting for us: Supabase (accounts, synced data, support requests and the waitlist), Resend (e-mail), Anthropic and OpenAI (AI features), Expo (push notifications), RevenueCat (purchases), Vercel (the site). Data may be processed outside your country. We do not sell data or share it for advertising.</p>
 
       <h2>Legal basis and retention</h2>
       <p>Account, subscription and sync: performing our contract with you. AI features and the waitlist: your consent. Account data is kept while the account exists; the waitlist until launch and no longer than 12 months after.</p>

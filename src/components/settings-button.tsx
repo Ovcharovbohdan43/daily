@@ -16,7 +16,7 @@ export function SettingsButton() {
       hitSlop={10}
       accessibilityLabel={t.common.settings}
       style={({ pressed }) => [styles.btn, { backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]}>
-      <Icon name="slider.horizontal.3" size={18} color="text" />
+      <Icon name="gearshape.fill" size={18} color="text" />
     </Pressable>
   );
 }

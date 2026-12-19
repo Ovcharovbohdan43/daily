@@ -2,6 +2,13 @@ import * as Notifications from 'expo-notifications';
 
 import { tr } from '@/i18n';
 
+/**
+ * Daily's own reminder sound: assets/sounds/notification.wav, bundled by the expo-notifications plugin
+ * (app.json), so it needs a native build. On a build without the file iOS plays its default sound.
+ * Changing it: also bump SOUND_VERSION in scheduler.ts, so reminders already queued are rescheduled.
+ */
+export const REMINDER_SOUND = 'notification.wav';
+
 /** Category + action ids. iOS forbids ':' and '-' in category identifiers. */
 export const TASK_CATEGORY = 'task_reminder';
 export const ACTION = {

@@ -50,6 +50,8 @@ export interface DraftTask {
   preAsked?: boolean;
   /** The user already agreed to keep this time despite another task nearby (asked again if the time changes). */
   clashOkAt?: number;
+  /** Title of the open task (or an earlier card) this one repeats; such cards start unticked. */
+  duplicateOf?: string;
 }
 
 const PRE_REMIND = new Set([15, 60, 1440, 4320, 10080, 43200]);
