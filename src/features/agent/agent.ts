@@ -118,14 +118,59 @@ export async function refreshInbox(): Promise<void> {
   if (!signedIn() || !state.enabled) return;
   const { data, error } = await supabase.rpc('agent_inbox');
   if (error) return console.warn('[agent] inbox', error.message);
-  const inbox = ((data ?? []) as AgentMessage[]).map((m) => ({ ...m, actions: Array.isArray(m.actions) ? m.actions : [] }));
+  const answered = await loadAnswered();
+  const inbox: AgentMessage[] = [];
+  for (const m of (data ?? []) as AgentMessage[]) {
+    // Answered on this phone but the server did not hear it yet: send it again, keep the buttons gone.
+    if (answered[m.id]) void sendAnswer(m.id, answered[m.id]);
+    else if (!tapped.has(m.id)) inbox.push({ ...m, actions: Array.isArray(m.actions) ? m.actions : [] });
+  }
   set({ inbox });
 }
 
-async function answer(id: string, status: 'seen' | 'accepted' | 'dismissed') {
-  if (status !== 'seen') set({ inbox: state.inbox.filter((m) => m.id !== id) });
+type Answer = 'accepted' | 'dismissed';
+const ANSWERED_KEY = 'agent_answered';
+/** Answers given on this phone, kept until the server has them: a refresh never brings the buttons back. */
+let answeredCache: Record<string, Answer> | null = null;
+/** Tapped this session, set before any await: a refresh that lands mid-tap does not bring them back. */
+const tapped = new Set<string>();
+
+async function loadAnswered(): Promise<Record<string, Answer>> {
+  if (answeredCache) return answeredCache;
+  try {
+    answeredCache = JSON.parse((await getMeta(ANSWERED_KEY)) || '{}') as Record<string, Answer>;
+  } catch {
+    answeredCache = {};
+  }
+  return answeredCache;
+}
+
+async function saveAnswered(change: (a: Record<string, Answer>) => void) {
+  const a = { ...(await loadAnswered()) };
+  change(a);
+  answeredCache = a;
+  await setMeta(ANSWERED_KEY, JSON.stringify(a)).catch((e) => console.warn('[agent] save answered', e));
+}
+
+async function sendAnswer(id: string, status: Answer) {
   const { error } = await supabase.rpc('agent_answer', { p_id: id, p_status: status });
-  if (error) console.warn('[agent] answer', error.message);
+  if (error) return console.warn('[agent] answer', error.message);
+  await saveAnswered((a) => delete a[id]);
+}
+
+async function answer(id: string, status: 'seen' | Answer) {
+  if (status === 'seen') {
+    const { error } = await supabase.rpc('agent_answer', { p_id: id, p_status: status });
+    if (error) console.warn('[agent] answer', error.message);
+    return;
+  }
+  // One answer per message: the buttons go at once, before the server hears it.
+  tapped.add(id);
+  set({ inbox: state.inbox.filter((m) => m.id !== id) });
+  await saveAnswered((a) => {
+    a[id] = status;
+  });
+  await sendAnswer(id, status);
 }
 
 /** The chat showed them: «new» becomes «seen» (no more badge). */
@@ -153,6 +198,10 @@ export function parseLocal(s: string): number | null {
 
 /** «Да»: applies the proposal on this phone; the message and the changes join the chat as cards (with undo). */
 export async function acceptMessage(m: AgentMessage): Promise<boolean> {
+  // The other answers go as soon as «Да» is tapped, not after the changes are made.
+  if (!state.inbox.some((x) => x.id === m.id)) return false;
+  tapped.add(m.id);
+  set({ inbox: state.inbox.filter((x) => x.id !== m.id) });
   const cards: ChatAction[] = [];
   const when = (ts: number | null) => (ts == null ? tr().chat.noTime : formatWhen(ts));
   for (const [i, a] of m.actions.entries()) {
@@ -180,6 +229,9 @@ export async function acceptMessage(m: AgentMessage): Promise<boolean> {
     }
   }
   if (m.actions.length && !cards.length) {
+    // Nothing could be applied: the buttons come back, the user can still talk it over or say no.
+    tapped.delete(m.id);
+    set({ inbox: [m, ...state.inbox.filter((x) => x.id !== m.id)] });
     showToast(tr().agent.notApplied);
     return false;
   }
