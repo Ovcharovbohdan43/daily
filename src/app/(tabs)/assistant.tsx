@@ -252,7 +252,7 @@ function AssistantScreen() {
   const action = (
     <View style={styles.headerActions}>
       {more}
-      {chat.messages.length > 0 ? headerBtn('square.and.pencil', t.chat.newChat, newChat) : null}
+      {chat.messages.length > 0 || chat.notes.length > 0 ? headerBtn('square.and.pencil', t.chat.newChat, newChat) : null}
     </View>
   );
 
