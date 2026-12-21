@@ -606,6 +606,7 @@ export const ru = {
     discard: 'Отменить запись',
     micDenied: 'Нет доступа к микрофону',
     micDeniedHint: 'Разрешите доступ в настройках iPhone.',
+    micFailed: 'Не удалось включить микрофон. Попробуйте ещё раз.',
     notConfigured: 'Сервер разбора не настроен',
     notConfiguredHint: 'Укажите EXPO_PUBLIC_AI_URL и EXPO_PUBLIC_AI_TOKEN в файле .env и перезапустите Expo.',
     unauthorized: 'Сервер отклонил токен. Проверьте EXPO_PUBLIC_AI_TOKEN и PLANNER_TOKEN.',

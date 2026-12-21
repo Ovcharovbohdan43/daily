@@ -586,6 +586,7 @@ export const en: Dict = {
     discard: 'Discard recording',
     micDenied: 'No microphone access',
     micDeniedHint: 'Allow access in iPhone Settings.',
+    micFailed: "Couldn't turn on the microphone. Try again.",
     notConfigured: 'The parsing server is not set up',
     notConfiguredHint: 'Set EXPO_PUBLIC_AI_URL and EXPO_PUBLIC_AI_TOKEN in .env and restart Expo.',
     unauthorized: 'The server rejected the token. Check EXPO_PUBLIC_AI_TOKEN and PLANNER_TOKEN.',

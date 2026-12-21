@@ -25,6 +25,8 @@ const MAX_MS = 3 * 60_000;
 const QUIET_LEVEL = 0.12;
 const QUIET_MS = 2500;
 
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** dBFS (-160…0) → 0…1 on a speech-friendly curve. */
 function toLevel(db: number | undefined): number {
   if (db == null || !Number.isFinite(db)) return 0;
@@ -118,6 +120,23 @@ export function VoiceCapture({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `finish` reads refs, a stale copy is fine
   }, [recording, recorder, level]);
 
+  /** Prepares and starts the recorder; true only when the microphone really records. */
+  const openMic = async (fresh: boolean): Promise<boolean> => {
+    try {
+      if (fresh && recorder.isRecording) await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      // A retry gets a new native recorder (options passed), not the one that refused.
+      await recorder.prepareToRecordAsync(fresh ? OPTIONS : undefined);
+      recorder.record();
+      if (!recorder.isRecording) return false;
+      // It can also start and be cut off at once while the session settles.
+      await wait(200);
+      return recorder.isRecording;
+    } catch {
+      return false;
+    }
+  };
+
   const start = async () => {
     if (active.current || starting) return;
     if (beforeStart && !beforeStart()) return;
@@ -136,13 +155,23 @@ export function VoiceCapture({
       }
       // The tone before the microphone opens, so as little of it as possible ends up in the recording.
       playSound('voice-start');
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
       setLevels(new Array(BARS).fill(0));
       setDuration(0);
       setQuietFor(0);
       durationRef.current = 0;
-      recorder.record();
+      // The switch to the recording mode races the tone: now and then iOS refuses to start the
+      // recorder (AVAudioRecorder.record() returns false) and expo-audio ignores it, so the screen
+      // showed «listening» with a dead microphone until the next try. Check, and try again ourselves.
+      let ok = false;
+      for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+        if (attempt > 0) await wait(250);
+        ok = await openMic(attempt > 0);
+      }
+      if (!ok) {
+        await restoreSoundMode();
+        Alert.alert(tr().ai.micFailed);
+        return;
+      }
       active.current = true;
       setRecording(true);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
