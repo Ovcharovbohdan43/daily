@@ -30,11 +30,11 @@
     <!-- Russian -->
     <article data-lang="ru" hidden>
       <h1>Политика конфиденциальности</h1>
-      <p class="muted">Действует с 14 декабря 2026 года. Касается приложения Daily для iPhone и Android и сайта dailyplannerai.site.</p>
+      <p class="muted">Действует с 22 декабря 2026 года. Касается приложения Daily для iPhone и Android и сайта dailyplannerai.site.</p>
 
       <h2>Коротко</h2>
       <ul>
-        <li>Ваши задачи, списки, заметки, фото к задачам и память ассистента хранятся на телефоне. На наш сервер они попадают, только если вы сами включите синхронизацию устройств (Pro); фото не передаются никогда.</li>
+        <li>Ваши задачи, списки, заметки, фото к задачам и память ассистента хранятся на телефоне. На наш сервер они попадают, только если вы сами включите синхронизацию устройств (Pro). Фото, прикреплённые к задачам, не передаются никогда; на разбор уходит только снимок, который вы сами дали функции «Задачи из фото».</li>
         <li>На сервер уходит только то, что нужно для аккаунта, подписки и ИИ-функций, и только когда вы ими пользуетесь.</li>
         <li>ИИ-функции включаются только с вашего разрешения. Без него приложение работает, но без ассистента и диктовки.</li>
         <li>Мы не продаём данные, не показываем рекламу и не используем рекламные трекеры.</li>
@@ -44,7 +44,7 @@
       <h2>1. Приложение Daily</h2>
 
       <h3>Что хранится на телефоне</h3>
-      <p>Задачи, списки, напоминания, чек-листы, заметки дня, шаблоны, история чата с ассистентом, факты, которые вы попросили запомнить, и прикреплённые фото. Пока синхронизация выключена, мы их не видим. Они попадают в резервную копию, только если вы сами её сделаете, и копия сохраняется туда, куда вы её отправите. История чата и фото остаются только на телефоне всегда.</p>
+      <p>Задачи, списки, напоминания, чек-листы, заметки дня, шаблоны, история чата с ассистентом, факты, которые вы попросили запомнить, и прикреплённые фото. Пока синхронизация выключена, мы их не видим. Они попадают в резервную копию, только если вы сами её сделаете, и копия сохраняется туда, куда вы её отправите. История чата и прикреплённые фото остаются только на телефоне всегда.</p>
       <p>Виджеты на экране «Домой» и экране блокировки показывают задачи на сегодня; для этого их список хранится в общей папке приложения на этом же телефоне. Текст, которым вы поделились с Daily из другого приложения, и команды Siri тоже обрабатываются на телефоне и открывают экран новой задачи. Голосовые команды Siri обрабатывает Apple по своей политике конфиденциальности.</p>
 
       <h3>Синхронизация устройств (Pro)</h3>
@@ -56,15 +56,16 @@
       <h3>Аккаунт</h3>
       <p>Аккаунт нужен для ассистента, диктовки и подписки. При входе по почте мы храним адрес почты и пароль в зашифрованном виде. При входе через Apple — идентификатор Apple и почту, которую Apple передаёт (можно скрыть настоящую). Также храним статус подписки и счётчики использования ИИ: сколько запросов и кредитов потрачено за день и месяц.</p>
 
-      <h3>ИИ-функции: ассистент, диктовка и разбор фраз</h3>
+      <h3>ИИ-функции: ассистент, диктовка, разбор фраз и фото</h3>
       <p>Перед первым использованием приложение спрашивает разрешение. Если вы разрешили, при каждом обращении к ИИ на наш сервер уходит:</p>
       <ul>
         <li>текст вашего запроса или запись голоса;</li>
+        <li>снимок, который вы сделали или выбрали в функции «Задачи из фото» (перед первым снимком приложение спрашивает отдельно);</li>
         <li>названия ваших списков и текущая дата и часовой пояс;</li>
         <li>задачи и факты из памяти, которые нужны для ответа (например, дела на сегодня, если вы спросили, что сегодня);</li>
         <li>для разбора фраз — несколько последних названий задач из списков, чтобы ИИ правильно раскладывал новые.</li>
       </ul>
-      <p>Сервер передаёт это сторонним сервисам: <b>Anthropic</b> (модель Claude) — для ответов ассистента и разбора задач, <b>OpenAI</b> — для распознавания речи. Они обрабатывают данные только для ответа, по условиям своих API не используют их для обучения моделей и могут хранить ограниченное время для защиты от злоупотреблений (обычно до 30 дней). Наш сервер не сохраняет текст запросов, переписку и записи голоса. В журнал попадают только технические данные: сокращённый идентификатор пользователя, число токенов и стоимость запроса.</p>
+      <p>Сервер передаёт это сторонним сервисам: <b>Anthropic</b> (модель Claude) — для ответов ассистента, разбора задач и фото, <b>OpenAI</b> — для распознавания речи. Они обрабатывают данные только для ответа, по условиям своих API не используют их для обучения моделей и могут хранить ограниченное время для защиты от злоупотреблений (обычно до 30 дней). Наш сервер не сохраняет текст запросов, переписку, записи голоса и снимки. В журнал попадают только технические данные: сокращённый идентификатор пользователя, число токенов и стоимость запроса.</p>
       <p>Разрешение можно отозвать в любой момент: Настройки → О приложении → ИИ-функции.</p>
 
       <h3>Обращения в поддержку</h3>
@@ -77,7 +78,7 @@
       <ul>
         <li><b>Уведомления</b> — для напоминаний. Они планируются на самом телефоне.</li>
         <li><b>Микрофон</b> — только пока вы надиктовываете задачу. Запись уходит на распознавание и сразу после отправки удаляется с телефона.</li>
-        <li><b>Камера и фото</b> — чтобы прикреплять снимки к задачам. Снимки остаются на телефоне.</li>
+        <li><b>Камера и фото</b> — чтобы прикреплять снимки к задачам (они остаются на телефоне) и находить задачи на фото (такой снимок отправляется на разбор, см. «ИИ-функции»).</li>
       </ul>
 
       <h3>Удаление аккаунта</h3>
@@ -108,11 +109,11 @@
     <!-- English -->
     <article data-lang="en">
       <h1>Privacy policy</h1>
-      <p class="muted">Effective December 14, 2026. Covers the Daily app for iPhone and Android and the site dailyplannerai.site.</p>
+      <p class="muted">Effective December 22, 2026. Covers the Daily app for iPhone and Android and the site dailyplannerai.site.</p>
 
       <h2>In short</h2>
       <ul>
-        <li>Your tasks, lists, notes, task photos and the assistant's memory are stored on your phone. They reach our server only if you turn on device sync yourself (Pro); photos are never sent.</li>
+        <li>Your tasks, lists, notes, task photos and the assistant's memory are stored on your phone. They reach our server only if you turn on device sync yourself (Pro). Photos attached to tasks are never sent; only a picture you give to “Tasks from a photo” goes out to be read.</li>
         <li>Only what the account, the subscription and the AI features need goes to the server, and only when you use them.</li>
         <li>AI features are turned on only with your permission. Without it the app works, just without the assistant and dictation.</li>
         <li>We do not sell data, show ads or use ad trackers.</li>
@@ -122,7 +123,7 @@
       <h2>1. The Daily app</h2>
 
       <h3>What is stored on your phone</h3>
-      <p>Tasks, lists, reminders, checklists, day notes, templates, the assistant chat history, the facts you asked it to remember, and attached photos. While sync is off, we cannot see them. They go into a backup only if you make one, and the backup goes wherever you send it. The chat history and photos always stay on the phone only.</p>
+      <p>Tasks, lists, reminders, checklists, day notes, templates, the assistant chat history, the facts you asked it to remember, and attached photos. While sync is off, we cannot see them. They go into a backup only if you make one, and the backup goes wherever you send it. The chat history and attached photos always stay on the phone only.</p>
       <p>The Home Screen and Lock Screen widgets show today's tasks; for that, the list is kept in the app's shared folder on the same phone. Text you share to Daily from another app and Siri commands are also handled on the phone and open the new-task screen. Apple processes Siri voice requests under its own privacy policy.</p>
 
       <h3>Device sync (Pro)</h3>
@@ -134,15 +135,16 @@
       <h3>Account</h3>
       <p>An account is needed for the assistant, dictation and the subscription. With e-mail sign-in we keep your e&#8209;mail address and your password in hashed form. With Sign in with Apple, your Apple identifier and the e&#8209;mail Apple passes on (you can hide your real one). We also keep your subscription status and AI usage counters: how many requests and credits were used this day and month.</p>
 
-      <h3>AI features: assistant, dictation and phrase parsing</h3>
+      <h3>AI features: assistant, dictation, phrase and photo parsing</h3>
       <p>Before the first use the app asks for permission. If you allow it, each AI request sends our server:</p>
       <ul>
         <li>the text of your request or the voice recording;</li>
+        <li>the picture you took or chose in “Tasks from a photo” (the app asks separately before the first one);</li>
         <li>your list names and the current date and time zone;</li>
         <li>the tasks and memory facts the answer needs (for example, today's tasks if you ask what is on today);</li>
         <li>for phrase parsing, a few recent task titles per list, so the AI files new tasks the way you do.</li>
       </ul>
-      <p>The server passes this to third-party services: <b>Anthropic</b> (the Claude model) for assistant answers and task parsing, and <b>OpenAI</b> for speech recognition. They process the data only to answer, do not use it to train models under their API terms, and may keep it for a limited time to prevent abuse (usually up to 30 days). Our server does not store request texts, conversations or voice recordings. Its log holds only technical data: a shortened user id, token counts and the cost of the request.</p>
+      <p>The server passes this to third-party services: <b>Anthropic</b> (the Claude model) for assistant answers, task parsing and photos, and <b>OpenAI</b> for speech recognition. They process the data only to answer, do not use it to train models under their API terms, and may keep it for a limited time to prevent abuse (usually up to 30 days). Our server does not store request texts, conversations, voice recordings or pictures. Its log holds only technical data: a shortened user id, token counts and the cost of the request.</p>
       <p>You can withdraw permission at any time: Settings → About → AI features.</p>
 
       <h3>Support requests</h3>
@@ -155,7 +157,7 @@
       <ul>
         <li><b>Notifications</b> for reminders. They are scheduled on the phone itself.</li>
         <li><b>Microphone</b> only while you dictate a task. The recording goes to speech recognition and is deleted from the phone as soon as it has been sent.</li>
-        <li><b>Camera and photos</b> to attach pictures to tasks. The pictures stay on the phone.</li>
+        <li><b>Camera and photos</b> to attach pictures to tasks (they stay on the phone) and to find tasks in a photo (that picture is sent to be read, see “AI features”).</li>
       </ul>
 
       <h3>Deleting your account</h3>

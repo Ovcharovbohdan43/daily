@@ -14,15 +14,19 @@ import { Icon } from '@/components/icon';
 import { KeyboardBar } from '@/components/keyboard-bar';
 import { ListPicker } from '@/components/list-picker';
 import { OptionRow, OptionSeparator } from '@/components/option-row';
+import { PhotoButton } from '@/components/photo-button';
 import { VoiceCapture, type VoiceCaptureHandle } from '@/components/voice-capture';
 import { ADD_SCENE_RATIO, AddScene } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
+import { photoAccess } from '@/features/account/photo-access';
 import { offerForLimit } from '@/features/account/upsell';
+import { notePhotoTrialUsed } from '@/features/account/wallet';
 import { getAccount } from '@/features/account/session';
 import { useLists } from '@/features/lists/hooks';
-import { AiError, parseWithAi } from '@/features/ai/client';
-import { ensureAiConsent } from '@/features/ai/consent';
+import { AiError, parsePhoto, parseWithAi } from '@/features/ai/client';
+import { ensureAiConsent, ensurePhotoConsent } from '@/features/ai/consent';
 import { markDuplicates } from '@/features/ai/duplicates';
+import { pickTaskPhoto, type TaskPhoto } from '@/features/ai/photo';
 import { setPendingDrafts } from '@/features/ai/store';
 import { matchListTag, parseQuickInput, type ParsedInput } from '@/features/quick-add/parse';
 import { TIME_PRESETS } from '@/features/quick-add/presets';
@@ -69,6 +73,8 @@ export default function AddScreen() {
   const [template, setTemplate] = useState<Template | null>(null);
   const [saving, setSaving] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  /** A photo is being read: other words on the busy screen, and no «Отменить» for the only free one. */
+  const [photoRun, setPhotoRun] = useState<'pro' | 'free' | null>(null);
   const [open, setOpen] = useState<Section | null>(null);
   const { width } = useWindowDimensions();
   const keyboardPad = useKeyboardPad();
@@ -93,6 +99,7 @@ export default function AddScreen() {
   const cancelAi = () => {
     aiRun.current += 1;
     setAiBusy(false);
+    setPhotoRun(null);
   };
   const runAi = async (input: { audioUri?: string; text?: string }) => {
     if (!signedIn()) return;
@@ -129,6 +136,61 @@ export default function AddScreen() {
       else Alert.alert(t.failed, [err.transcript ? t.failedHint : '', err.detail].filter(Boolean).join('\n\n') || undefined);
     } finally {
       if (run === aiRun.current) setAiBusy(false);
+    }
+  };
+
+  /** Camera button: Pro, or the free plan's one photo. Everything is asked before the photo is taken. */
+  const photoBusy = useRef(false);
+  const addFromPhoto = async () => {
+    if (photoBusy.current || aiBusy || !signedIn()) return;
+    const access = photoAccess();
+    Haptics.selectionAsync();
+    Keyboard.dismiss();
+    if (access === 'locked') return void router.push('/paywall');
+    photoBusy.current = true;
+    try {
+      if (!(await ensurePhotoConsent())) return;
+      const photo = await pickTaskPhoto(access === 'trial');
+      if (!photo) return;
+      // iOS drops the busy screen if it opens while the camera is still sliding away.
+      await new Promise((r) => setTimeout(r, 400));
+      await runPhoto(photo, access !== 'pro');
+    } catch (e) {
+      Alert.alert(tr().aiPhoto.openFailed, e instanceof Error ? e.message : String(e));
+    } finally {
+      photoBusy.current = false;
+    }
+  };
+  const runPhoto = async (photo: TaskPhoto, free: boolean) => {
+    const run = ++aiRun.current;
+    setPhotoRun(free ? 'free' : 'pro');
+    setAiBusy(true);
+    try {
+      const drafts = await parsePhoto(photo.base64, { defaultList: list });
+      if (free && drafts.length) notePhotoTrialUsed();
+      if (run !== aiRun.current) return;
+      if (!drafts.length) return void Alert.alert(tr().aiPhoto.noTasks, tr().aiPhoto.noTasksHint);
+      const openTasks = await listAllOpen().catch(() => []);
+      if (run !== aiRun.current) return;
+      setPendingDrafts({ transcript: '', drafts: markDuplicates(drafts, openTasks), photoUri: photo.uri });
+      router.replace('/ai-review');
+    } catch (e) {
+      const err = e instanceof AiError ? e : new AiError('failed');
+      if (err.code === 'photo_pro') notePhotoTrialUsed();
+      if (run !== aiRun.current) return;
+      const t = tr();
+      if (err.code === 'consent_required') return;
+      if (err.code === 'signin_required') askSignIn();
+      else if (offerForLimit(err.code)) return;
+      else if (err.code === 'photo_too_large') Alert.alert(t.aiPhoto.tooLarge, t.aiPhoto.tooLargeHint);
+      else if (err.code === 'daily_limit') Alert.alert(t.ai.dailyLimit, t.ai.dailyLimitHint);
+      else if (err.code === 'offline') Alert.alert(t.ai.offline);
+      else Alert.alert(t.aiPhoto.failed, err.detail || undefined);
+    } finally {
+      if (run === aiRun.current) {
+        setAiBusy(false);
+        setPhotoRun(null);
+      }
     }
   };
 
@@ -317,8 +379,10 @@ export default function AddScreen() {
                 busy={aiBusy}
                 beforeStart={signedIn}
                 onRecorded={(uri) => runAi({ audioUri: uri })}
-                onCancelProcessing={cancelAi}
+                processingHint={photoRun ? t.aiPhoto.processing : undefined}
+                onCancelProcessing={photoRun === 'free' ? undefined : cancelAi}
               />
+              <PhotoButton onPress={addFromPhoto} disabled={aiBusy} />
             </View>
           </View>
 
@@ -366,7 +430,7 @@ export default function AddScreen() {
         </ScrollView>
       </Animated.View>
 
-      {/* Above the keyboard: the mic and one «when» button, nothing else. */}
+      {/* Above the keyboard: the mic, the camera and one «when» button, nothing else. */}
       <KeyboardBar id={KEYBOARD_BAR}>
         <View style={styles.barRow}>
           <Pressable
@@ -377,6 +441,7 @@ export default function AddScreen() {
             style={({ pressed }) => [styles.barMic, { backgroundColor: theme.accent, opacity: pressed ? 0.75 : 1 }]}>
             <Icon name="mic.fill" size={16} color="accentText" />
           </Pressable>
+          <PhotoButton compact onPress={addFromPhoto} disabled={aiBusy} />
           <Chip icon="bell" label={remindAt ? whenLabel : t.addGroups.when} selected={!!remindAt} onPress={() => toggle('when')} />
         </View>
       </KeyboardBar>
@@ -477,7 +542,7 @@ const styles = StyleSheet.create({
   barRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingLeft: Spacing.md },
   barMic: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   scene: { flexDirection: 'row', marginTop: -Spacing.md },
-  mic: { flex: 1, alignItems: 'center', paddingTop: Spacing.xl + Spacing.md },
+  mic: { flex: 1, alignItems: 'center', gap: Spacing.md, paddingTop: Spacing.xl + Spacing.md },
 });
 
 /** Text and links shared into the app, joined; clears them so they are not offered twice. */

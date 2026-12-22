@@ -17,6 +17,13 @@ export function offerForLimit(code: string): boolean {
     ]);
     return true;
   }
+  if (code === 'photo_pro') {
+    Alert.alert(t.aiPhoto.usedTitle, t.aiPhoto.usedBody, [
+      { text: t.common.cancel, style: 'cancel' },
+      { text: t.account.getPro, onPress: () => router.push('/paywall') },
+    ]);
+    return true;
+  }
   if (code === 'monthly_limit') {
     Alert.alert(t.ai.monthlyLimit, t.ai.monthlyLimitHint, [
       { text: t.common.cancel, style: 'cancel' },

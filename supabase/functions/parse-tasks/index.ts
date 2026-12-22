@@ -1,14 +1,16 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
 import { adminClient, isEvalRequest, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
-import { available, freeLeft, modelCostMicros, PAYWALL_ON, proForAi, spend, spendFree, transcriptionCostMicros } from '../_shared/wallet.ts';
-import { listsBlock, SYSTEM_PROMPT, type PromptList } from './prompt.ts';
+import { available, freeLeft, modelCostMicros, PAYWALL_ON, PHOTO_TRIES, proForAi, spend, spendFree, transcriptionCostMicros } from '../_shared/wallet.ts';
+import { MAX_PHOTO_CHARS, MAX_PHOTO_SIDE, orientationHint, readPhoto } from './photo.ts';
+import { listsBlock, PHOTO_PROMPT, SYSTEM_PROMPT, type PromptList } from './prompt.ts';
 import { TASKS_SCHEMA } from './schema.ts';
 
 /**
  * POST multipart/form-data
  *   audio    (optional) recorded speech, m4a
  *   text     (optional) typed or already recognised text
+ *   image    (optional) a photo to find tasks in: base64 JPEG, instead of audio and text
  *   context  JSON: { now: "YYYY-MM-DDTHH:MM", weekday, timezone, lists: [{ id, name }], memory?: string[] }
  *            memory: the few facts from the assistant's memory that this text is about (picked on the phone)
  *   mode     (optional) "transcribe": only speech to text, no tasks (voice input in the assistant chat)
@@ -26,6 +28,8 @@ import { TASKS_SCHEMA } from './schema.ts';
  *   - Pro: every call is charged to the monthly allowance, then to credits; nothing left:
  *     429 { error: "monthly_limit", offer: "pack" }. PARSE_DAILY_PRO calls a day stay as an abuse cap
  *     (429 daily_limit).
+ *   - a photo needs Pro; the free plan gets one, once (migration 20261225120000_ai_photo_trial.sql),
+ *     outside the daily number; after it 403 { error: "pro_required", offer: "photo" }.
  * A failed call is given back and costs nothing beyond the speech recognition already done.
  * Eval requests may pick the model with `x-eval-model` (one of EVAL_MODELS).
  *
@@ -40,8 +44,8 @@ const TRANSCRIBE_MODEL = Deno.env.get('TRANSCRIBE_MODEL') ?? 'gpt-transcribe';
 const TRANSCRIBE_FALLBACKS = [TRANSCRIBE_MODEL, 'gpt-4o-transcribe'].filter((m, i, a) => a.indexOf(m) === i);
 /** The app stops recording at 3 minutes (about 3 MB in m4a); a little slack. */
 const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
-/** The whole multipart request: audio plus small text fields. Checked before it is read. */
-const MAX_REQUEST_BYTES = MAX_AUDIO_BYTES + 64 * 1024;
+/** The whole multipart request: a photo or audio, plus small text fields. Checked before it is read. */
+const MAX_REQUEST_BYTES = Math.max(MAX_AUDIO_BYTES, MAX_PHOTO_CHARS) + 64 * 1024;
 /** Free daily parses: 5 with the paywall on, the old 40 before (see PAYWALL_ON). */
 const DAILY_FREE = Number(Deno.env.get('PARSE_DAILY_FREE') ?? (PAYWALL_ON ? 5 : 40));
 const DAILY_PRO = Number(Deno.env.get('PARSE_DAILY_PRO') ?? 200);
@@ -118,13 +122,39 @@ Deno.serve(async (req) => {
   const evalModel = req.headers.get('x-eval-model') ?? '';
   const model = isEval && EVAL_MODELS.has(evalModel) ? evalModel : MODEL;
 
+  // A photo: checked before any counter is touched.
+  const image = form.get('image');
+  let photo: Photo | null = null;
+  if (typeof image === 'string' && image) {
+    if (image.length > MAX_PHOTO_CHARS) return json({ error: 'photo_too_large' }, 413);
+    const info = readPhoto(image);
+    if (!info) return json({ error: 'bad_photo' }, 400);
+    if (info.width > MAX_PHOTO_SIDE || info.height > MAX_PHOTO_SIDE) return json({ error: 'photo_too_large' }, 413);
+    photo = { data: image, orientation: info.orientation };
+  }
+
   // Budget: a free daily call, or one charged to the wallet (see the header comment).
   let pro = false;
   /** True when this call is charged to the wallet; false for the free daily calls and eval. */
   let paid = false;
   /** Whether a daily counter was taken (and is given back on failure). */
   let counted = false;
-  if (userId) {
+  /** The free plan's one photo: no daily counter, no wallet. */
+  let trial = false;
+  if (userId && photo) {
+    try {
+      if (!(await proForAi(userId))) {
+        const { data, error } = await adminClient().rpc('ai_photo_take', { p_user: userId, p_max: PHOTO_TRIES });
+        if (error) throw new Error(error.message);
+        if (data !== true) return json({ error: 'pro_required', offer: 'photo' }, 403);
+        trial = true;
+      }
+    } catch (e) {
+      console.error('[photo] trial', e);
+      return json({ error: 'server_misconfigured' }, 500);
+    }
+  }
+  if (userId && !trial) {
     try {
       pro = await proForAi(userId);
       const { data, error } = await adminClient().rpc('ai_take', { p_user: userId, p_limit: pro ? DAILY_PRO : DAILY_FREE });
@@ -153,6 +183,12 @@ Deno.serve(async (req) => {
     }
     maybeCleanupUsage();
   }
+  /** `ours`: our side failed. Otherwise the AI did its work, but there was nothing in the photo for the user. */
+  const refundTrial = async (ours: boolean) => {
+    if (!userId || !trial) return;
+    const { error } = await adminClient().rpc('ai_photo_refund', { p_user: userId, p_failed: ours });
+    if (error) console.error('[photo] refund', error.message);
+  };
   const refund = async () => {
     if (!userId || !counted) return;
     const { error } = await adminClient().rpc('ai_refund', { p_user: userId });
@@ -161,8 +197,21 @@ Deno.serve(async (req) => {
   const charge = async (micros: number) => {
     if (!userId) return;
     if (paid) await spend(userId, pro, micros);
-    else if (counted) await spendFree(userId, micros);
+    else if (counted || trial) await spendFree(userId, micros);
   };
+
+  if (photo) {
+    try {
+      const { tasks, micros } = await extractTasks({ photo }, context, model);
+      await charge(micros);
+      if (!tasks.length) await refundTrial(false);
+      return json({ transcript: '', tasks });
+    } catch (e) {
+      await refund();
+      await refundTrial(!(e instanceof RefusalError));
+      return aiError(e, '');
+    }
+  }
 
   // 1. Speech → text
   let transcript = String(form.get('text') ?? '').trim();
@@ -198,25 +247,29 @@ Deno.serve(async (req) => {
 
   // 2. Text → tasks
   try {
-    const { tasks, micros } = await extractTasks(transcript, context, model);
+    const { tasks, micros } = await extractTasks({ transcript }, context, model);
     await charge(micros);
     return json({ transcript, tasks });
   } catch (e) {
     await refund();
-    if (e instanceof RefusalError) return json({ error: 'refused', transcript }, 422);
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'rate_limited', transcript }, 429);
-    if (e instanceof Anthropic.AuthenticationError) {
-      console.error('anthropic auth', e.message);
-      return json({ error: 'server_misconfigured', transcript }, 500);
-    }
-    if (e instanceof Anthropic.APIError) {
-      console.error('anthropic', e.status, e.message);
-      return json({ error: 'ai_failed', transcript }, 502);
-    }
-    console.error('extract', e);
-    return json({ error: 'ai_failed', transcript }, 502);
+    return aiError(e, transcript);
   }
 });
+
+function aiError(e: unknown, transcript: string): Response {
+  if (e instanceof RefusalError) return json({ error: 'refused', transcript }, 422);
+  if (e instanceof Anthropic.RateLimitError) return json({ error: 'rate_limited', transcript }, 429);
+  if (e instanceof Anthropic.AuthenticationError) {
+    console.error('anthropic auth', e.message);
+    return json({ error: 'server_misconfigured', transcript }, 500);
+  }
+  if (e instanceof Anthropic.APIError) {
+    console.error('anthropic', e.status, e.message);
+    return json({ error: 'ai_failed', transcript }, 502);
+  }
+  console.error('extract', e);
+  return json({ error: 'ai_failed', transcript }, 502);
+}
 
 async function transcribe(audio: File, lists: Context['lists']): Promise<string> {
   const key = Deno.env.get('OPENAI_API_KEY');
@@ -247,6 +300,12 @@ async function transcribe(audio: File, lists: Context['lists']): Promise<string>
 }
 
 class RefusalError extends Error {}
+
+interface Photo {
+  /** Base64 JPEG. */
+  data: string;
+  orientation: number;
+}
 
 function factsOf(ctx: Context): string[] {
   return Array.isArray(ctx.memory)
@@ -280,12 +339,13 @@ async function writeBrief(tasks: string, ctx: Context): Promise<{ brief: string;
   return { brief, micros };
 }
 
-async function extractTasks(transcript: string, ctx: Context, model: string): Promise<{ tasks: unknown[]; micros: number }> {
+async function extractTasks(input: { transcript: string } | { photo: Photo }, ctx: Context, model: string): Promise<{ tasks: unknown[]; micros: number }> {
   const lists = listsBlock(ctx.lists);
   const facts = factsOf(ctx);
   const memory = facts.length
     ? `What this person asked the assistant to remember (use only to fill in details the speech clearly refers to, such as a usual time, a place or which list; never create tasks from these facts alone):\n${facts.map((f) => `- ${f.replace(/\s+/g, ' ')}`).join('\n')}\n\n`
     : '';
+  const intro = `Current local date and time: ${ctx.now} (${ctx.weekday}), timezone ${ctx.timezone}.\nLists:\n${lists}\n\n${memory}`;
   const response = await anthropic.beta.messages.create({
     model,
     max_tokens: 16000,
@@ -297,10 +357,15 @@ async function extractTasks(transcript: string, ctx: Context, model: string): Pr
       {
         role: 'user',
         content:
-          `Current local date and time: ${ctx.now} (${ctx.weekday}), timezone ${ctx.timezone}.\n` +
-          `Lists:\n${lists}\n\n` +
-          memory +
-          `Speech:\n<speech>\n${transcript}\n</speech>`,
+          'photo' in input
+            ? [
+                { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: input.photo.data } },
+                {
+                  type: 'text',
+                  text: `${intro}App language: ${ctx.lang === 'en' ? 'English' : 'Russian'}.\n${orientationHint(input.photo.orientation)}${PHOTO_PROMPT}`,
+                },
+              ]
+            : `${intro}Speech:\n<speech>\n${input.transcript}\n</speech>`,
       },
     ],
   });
@@ -310,7 +375,7 @@ async function extractTasks(transcript: string, ctx: Context, model: string): Pr
   if (!text || text.type !== 'text') throw new Error('no text block');
   const parsed = JSON.parse(text.text) as { tasks?: unknown[] };
   const micros = modelCostMicros(response.model, response.usage);
-  console.log(JSON.stringify({ ev: 'parse_usage', model: response.model, in: response.usage.input_tokens, out: response.usage.output_tokens, micros }));
+  console.log(JSON.stringify({ ev: 'photo' in input ? 'photo_usage' : 'parse_usage', model: response.model, in: response.usage.input_tokens, out: response.usage.output_tokens, micros }));
   return { tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [], micros };
 }
 

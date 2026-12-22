@@ -19,6 +19,8 @@ export interface AiStatus {
   bought: number;
   /** ms timestamp: when the monthly allowance renews. */
   resetsAt: number;
+  /** The free plan's one «tasks from a photo» is still there; null when the server does not say. */
+  photoTrial: boolean | null;
 }
 
 let status: AiStatus | null = null;
@@ -59,13 +61,14 @@ async function fetchStatus(): Promise<AiStatus | null> {
       body: '{}',
     });
     if (!res.ok) return null;
-    const d = (await res.json()) as { pro?: boolean; monthLeft?: number; monthTotal?: number; bought?: number; resetsAt?: string };
+    const d = (await res.json()) as { pro?: boolean; monthLeft?: number; monthTotal?: number; bought?: number; resetsAt?: string; photoTrial?: boolean };
     return {
       pro: !!d.pro,
       monthLeft: Number(d.monthLeft ?? 0),
       monthTotal: Number(d.monthTotal ?? 1000),
       bought: Number(d.bought ?? 0),
       resetsAt: d.resetsAt ? Date.parse(d.resetsAt) : 0,
+      photoTrial: typeof d.photoTrial === 'boolean' ? d.photoTrial : null,
     };
   } catch {
     return null; // offline: keep what we had
@@ -105,6 +108,11 @@ export function noteCreditsLeft(total: number): void {
   // The server spends the monthly allowance first, then the bought credits.
   const bought = Math.min(status.bought, total);
   set({ ...status, bought, monthLeft: Math.max(total - bought, 0) });
+}
+
+/** The free photo has been used (it gave tasks, or the server said so). */
+export function notePhotoTrialUsed(): void {
+  if (status) set({ ...status, photoTrial: false });
 }
 
 let started = false;

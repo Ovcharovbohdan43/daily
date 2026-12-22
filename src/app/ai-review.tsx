@@ -172,6 +172,14 @@ export default function AiReviewScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+        {initial?.photoUri ? (
+          <View style={[styles.heard, styles.fromPhoto, { backgroundColor: theme.surfaceMuted }]}>
+            <Image source={{ uri: initial.photoUri }} style={styles.thumb} contentFit="cover" accessibilityIgnoresInvertColors />
+            <AppText variant="caption" color="textSecondary" style={styles.flex}>
+              {t.aiPhoto.found}
+            </AppText>
+          </View>
+        ) : null}
         {initial?.transcript ? (
           <View style={[styles.heard, { backgroundColor: theme.surfaceMuted }]}>
             <Icon name="waveform" size={13} color="textSecondary" />
@@ -304,6 +312,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md },
   content: { paddingHorizontal: Spacing.lg, gap: Spacing.md },
   heard: { flexDirection: 'row', gap: 6, padding: Spacing.md, borderRadius: Radius.md },
+  fromPhoto: { alignItems: 'center', gap: Spacing.md },
   card: { borderRadius: Radius.lg, padding: Spacing.md, gap: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
   title: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', paddingTop: 1 },

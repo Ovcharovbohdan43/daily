@@ -531,6 +531,7 @@ export const en: Dict = {
       'Daily plans your day, moves and finds tasks when you ask',
       'Memory: Daily remembers what you ask it to',
       'Dictate tasks with no daily limit',
+      'Tasks from a photo: timetables, lists, tickets, bills',
       '1000 AI credits every month',
     ],
     annual: 'Year',
@@ -809,12 +810,32 @@ export const en: Dict = {
     hint: 'Close the app and open it again. If that does not help, write to us at hello@dailyplannerai.site.',
     dbTimeout: 'The database did not open within 10 seconds',
   },
+  aiPhoto: {
+    title: 'Tasks from a photo',
+    hint: 'A timetable, a list, a recipe, a ticket or a bill: Daily finds the tasks in the picture.',
+    freeOnce: 'A timetable, a list, a recipe, a ticket or a bill: Daily finds the tasks in the picture. Free once, then with Pro.',
+    badgeFree: '1 photo free',
+    badgePro: 'Pro',
+    processing: 'Looking for tasks in the photo',
+    found: 'Found in the photo. Check the dates and times',
+    noTasks: 'No tasks found in the photo',
+    noTasksHint: 'Try taking it closer and in good light, so the text is readable.',
+    usedTitle: 'Your free photo has been used',
+    usedBody: 'With Pro you can turn any picture into tasks: timetables, lists, tickets and bills.',
+    tooLarge: 'The picture is too large',
+    tooLargeHint: 'Take the photo right in Daily or choose a smaller picture.',
+    failed: 'Could not read the photo',
+    openFailed: 'Could not open the photo',
+  },
   aiConsent: {
     title: 'Allow AI features?',
     body:
-      'To read your phrases, recognise speech and answer in the chat, Daily sends its server your request, your list names and the tasks and memory facts the answer needs, and for voice, the recording. ' +
-      'The server passes them to third-party AI services: Anthropic (Claude) for answers and task parsing, OpenAI for speech recognition. ' +
+      'To read your phrases, recognise speech and answer in the chat, Daily sends its server your request, your list names and the tasks and memory facts the answer needs, and for voice or a photo you ask it to read, the recording or the photo. ' +
+      'The server passes them to third-party AI services: Anthropic (Claude) for answers, task parsing and photos, OpenAI for speech recognition. ' +
       'They process the data only to answer and do not train models on it.\n\nWithout permission the AI features do not work; everything else in Daily works as usual. You can withdraw it in Settings.',
+    photoTitle: 'Send the photo to be read?',
+    photoBody:
+      'To find tasks, Daily sends the picture you choose to its server, which passes it to Anthropic (Claude). It is processed only to answer, is not used to train models, and our server does not keep it.\n\nOnly pictures you choose with this button are sent. Photos attached to tasks stay on your phone.',
     allow: 'Allow',
     notNow: 'Not now',
     policy: 'Privacy policy',
@@ -822,7 +843,7 @@ export const en: Dict = {
     on: 'Allowed',
     off: 'Not allowed',
     revokeTitle: 'Withdraw permission?',
-    revokeBody: 'The assistant, dictation and AI phrase parsing will stop working until you allow them again.',
+    revokeBody: 'The assistant, dictation and AI parsing of phrases and photos will stop working until you allow them again.',
     revoke: 'Withdraw',
   },
   support: {

@@ -3,6 +3,7 @@ import { File } from 'expo-file-system';
 import { accessToken } from '@/features/account/session';
 import { listLists, recentTitlesByList } from '@/features/lists/repository';
 import { listMemories } from '@/features/memory/repository';
+import { getLang } from '@/i18n';
 
 import { hasAiConsent } from './consent';
 import { buildContext, toDrafts, type DraftTask } from './drafts';
@@ -15,10 +16,13 @@ import { relevantFacts } from './memory-facts';
  */
 const URL_ = process.env.EXPO_PUBLIC_AI_URL ?? '';
 const TIMEOUT_MS = 60_000;
+/** A photo is a couple of megabytes to upload, and takes longer to read. */
+const PHOTO_TIMEOUT_MS = 120_000;
 
 /**
  * daily_limit: today's abuse cap (Pro) or an old server; free_limit: the free plan's daily parses are
- * used up (offer Pro); monthly_limit: Pro's credits for the month are used up (offer a pack).
+ * used up (offer Pro); monthly_limit: Pro's credits for the month are used up (offer a pack);
+ * photo_pro: the free plan's one photo is used, photos need Pro; photo_too_large: over 8000 px or 7 MB.
  */
 export type AiErrorCode =
   | 'not_configured'
@@ -29,10 +33,14 @@ export type AiErrorCode =
   | 'daily_limit'
   | 'free_limit'
   | 'monthly_limit'
+  | 'photo_pro'
+  | 'photo_too_large'
   | 'failed';
 
 /** The server's limit answers as error codes; null when it was not a limit. */
 function limitCode(data: { error?: string; offer?: string }): AiErrorCode | null {
+  if (data.error === 'pro_required' && data.offer === 'photo') return 'photo_pro';
+  if (data.error === 'photo_too_large') return 'photo_too_large';
   if (data.error === 'monthly_limit') return 'monthly_limit';
   if (data.error === 'daily_limit') return data.offer === 'pro' ? 'free_limit' : 'daily_limit';
   return null;
@@ -97,8 +105,13 @@ export async function parseWithAi(
   }
 }
 
+/** Tasks found in a photo (base64 JPEG). Needs Pro, except the free plan's one photo. */
+export async function parsePhoto(base64: string, { defaultList }: { defaultList?: string } = {}): Promise<DraftTask[]> {
+  return (await requestParse({ image: base64 }, defaultList, [])).drafts;
+}
+
 async function requestParse(
-  input: { audioUri?: string; text?: string },
+  input: { audioUri?: string; text?: string; image?: string },
   defaultList: string | undefined,
   memory: string[],
 ): Promise<{ transcript: string; drafts: DraftTask[] }> {
@@ -111,8 +124,9 @@ async function requestParse(
   const form = new FormData();
   // Icons and recent titles show the AI how this person sorts tasks, so it can file new ones itself.
   const ctxLists = lists.map((l) => ({ id: l.id, name: l.name, icon: l.icon, examples: examples.get(l.id) ?? [] }));
-  form.append('context', JSON.stringify({ ...buildContext(Date.now(), ctxLists), ...(memory.length ? { memory } : {}) }));
+  form.append('context', JSON.stringify({ ...buildContext(Date.now(), ctxLists), lang: getLang(), ...(memory.length ? { memory } : {}) }));
   if (input.text) form.append('text', input.text);
+  if (input.image) form.append('image', input.image);
   if (input.audioUri) {
     // Expo's fetch (SDK 52+ global) does not accept RN-style { uri } parts; it reads the bytes from an expo-file-system File.
     const file = new File(input.audioUri);
@@ -121,7 +135,7 @@ async function requestParse(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), input.image ? PHOTO_TIMEOUT_MS : TIMEOUT_MS);
   let res: Response;
   try {
     res = await fetch(URL_, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: controller.signal });
