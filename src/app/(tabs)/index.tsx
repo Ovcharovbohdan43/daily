@@ -16,6 +16,7 @@ import { listStyles, Screen } from '@/components/screen';
 import { SettingsButton } from '@/components/settings-button';
 import { SwipeableTaskRow } from '@/components/swipeable-task-row';
 import { TodaySummary } from '@/components/today-summary';
+import { UpdateCard } from '@/components/update-card';
 import { Illustrations, Ratio } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { getMeta, setMeta } from '@/db/client';
@@ -103,6 +104,7 @@ export default function TodayScreen() {
   const header = (
     <View>
       <TodaySummary now={now} remaining={data?.length} overdue={overdueNow} onAllDone={celebrate} />
+      <UpdateCard />
       <DumpTip />
       {/* Nothing left open, but things were done today: a small note, the day card already says it. */}
       {view === 'list' && data && data.length === 0 && done.length > 0 ? <AllDoneNote /> : null}
