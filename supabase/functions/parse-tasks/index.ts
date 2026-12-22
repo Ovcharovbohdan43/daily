@@ -205,7 +205,8 @@ Deno.serve(async (req) => {
       const { tasks, micros } = await extractTasks({ photo }, context, model);
       await charge(micros);
       if (!tasks.length) await refundTrial(false);
-      return json({ transcript: '', tasks });
+      // The cost is for the eval script only.
+      return json({ transcript: '', tasks, ...(isEval ? { micros } : {}) });
     } catch (e) {
       await refund();
       await refundTrial(!(e instanceof RefusalError));
