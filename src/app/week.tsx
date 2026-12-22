@@ -12,7 +12,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { reportWeek } from '@/features/rituals/schedule';
 import { streak, weekReport } from '@/features/stats/repository';
 import { useLiveQuery } from '@/features/tasks/hooks';
-import { countUnfinished } from '@/features/tasks/repository';
+import { listOverdue } from '@/features/tasks/repository';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { addDays } from '@/lib/dates';
@@ -34,8 +34,8 @@ export default function WeekScreen() {
   const start = params.start ? Number(params.start) : reportWeek(opened).start;
   const data = useLiveQuery(
     useCallback(async () => {
-      const [report, s, open] = await Promise.all([weekReport(start), streak(), countUnfinished()]);
-      return { report, streak: s, open };
+      const [report, s, open] = await Promise.all([weekReport(start), streak(), listOverdue(Date.now())]);
+      return { report, streak: s, open: open.length };
     }, [start]),
   );
   const [selected, setSelected] = useState<number | null>(null);

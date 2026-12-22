@@ -20,6 +20,7 @@ import { listPreviews, type List, type ListPreview } from '@/features/lists/repo
 import { SMART } from '@/features/lists/smart';
 import { doneToday } from '@/features/stats/repository';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
+import { LATE_COLOR, lateness } from '@/features/tasks/lateness';
 import { smartCounts } from '@/features/tasks/repository';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
@@ -188,7 +189,7 @@ function ListCard({ list, preview, now }: { list: List; preview: ListPreview | u
   const next = preview?.next ?? null;
   const done = preview?.done ?? 0;
   const total = done + list.openCount;
-  const overdue = next?.remindAt != null && next.remindAt < now;
+  const late = lateness(next?.remindAt, now);
   const art = listArt(list);
 
   const open = () => router.push({ pathname: '/list/[id]', params: { id: list.id } });
@@ -237,7 +238,7 @@ function ListCard({ list, preview, now }: { list: List; preview: ListPreview | u
         {next ? (
           <View style={styles.nextRow}>
             {next.remindAt != null ? (
-              <AppText variant="caption" color={overdue ? 'danger' : 'accent'} numberOfLines={1} style={styles.nextWhen}>
+              <AppText variant="caption" color={late ? LATE_COLOR[late] : 'accent'} numberOfLines={1} style={styles.nextWhen}>
                 {formatWhen(next.remindAt, now)}
               </AppText>
             ) : null}

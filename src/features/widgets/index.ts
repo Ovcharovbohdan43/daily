@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { AppState, Platform } from 'react-native';
 
 import { getAccent, onAccentChange } from '@/features/appearance/accent';
+import { GRACE_MS, lateness } from '@/features/tasks/lateness';
 import { completeTask, getTask, listDoneToday, listToday } from '@/features/tasks/repository';
 import type { Task } from '@/features/tasks/types';
 import { onLangChange, tr } from '@/i18n';
@@ -14,8 +15,8 @@ import type { TodayProps, TodayTask } from '@/widgets/today';
  * ticked on them. iOS only; everywhere else every call is a no-op.
  *
  * Flow: reconcile (complete the tasks ticked in the widget, if they are still the same occurrence)
- * then publish a fresh timeline: now, every later task time today (so a task turns red when it
- * becomes overdue), and midnight (the next day's list).
+ * then publish a fresh timeline: now, every later task time today and the end of its grace (so a task
+ * turns orange when it is due and red when it becomes overdue), and midnight (the next day's list).
  */
 
 type Widgets = typeof import('@/widgets/today');
@@ -51,7 +52,9 @@ function props(tasks: Task[], doneToday: number, at: number): TodayProps {
     title: task.title,
     time:
       task.remindAt == null ? '' : task.remindAt < dayStart ? `${t.dates.weekdaysShort[new Date(task.remindAt).getDay()]} ${formatTime(task.remindAt)}` : formatTime(task.remindAt),
-    overdue: task.remindAt != null && task.remindAt < at,
+    // +1: the entry made for the very minute the task is due already shows it as late.
+    late: lateness(task.remindAt, at + 1) === 'late',
+    overdue: lateness(task.remindAt, at + 1) === 'overdue',
   }));
   return {
     heading: t.tabs.today,
@@ -136,9 +139,9 @@ async function publish(w: Widgets): Promise<void> {
     listDoneToday(now),
     listToday(endOfDay(midnight).getTime()),
   ]);
-  const later = [...new Set(today.map((t) => t.remindAt).filter((x): x is number => x != null && x > now && isSameDay(x, now)))]
+  const later = [...new Set(today.flatMap((t) => (t.remindAt == null ? [] : [t.remindAt, t.remindAt + GRACE_MS])).filter((x) => x > now && isSameDay(x, now)))]
     .sort((a, b) => a - b)
-    .slice(0, 20);
+    .slice(0, 40);
   const entries = [
     { date: new Date(now), props: props(today, doneToday.length, now) },
     ...later.map((at) => ({ date: new Date(at), props: props(today, doneToday.length, at) })),

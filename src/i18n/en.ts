@@ -197,6 +197,7 @@ export const en: Dict = {
     review: 'Review',
     timelineEmpty: 'No timed tasks today',
     overdueSuffix: 'overdue',
+    lateSuffix: 'not ticked off',
   },
   conflict: {
     titleSame: 'Another task is set for this time',

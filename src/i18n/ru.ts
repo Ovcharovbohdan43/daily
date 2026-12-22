@@ -217,6 +217,7 @@ export const ru = {
     review: 'Разобрать',
     timelineEmpty: 'На сегодня нет задач со временем',
     overdueSuffix: 'просрочено',
+    lateSuffix: 'не отмечено',
   },
   conflict: {
     titleSame: 'На это время уже есть задача',

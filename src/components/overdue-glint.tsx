@@ -13,20 +13,19 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { useTheme } from '@/hooks/use-theme';
-
 /** One cycle: the sweep takes SWEEP ms, then the card rests; the whole loop is 5 s. */
 const CYCLE = 5000;
 const SWEEP = 1100;
 const GLINT_W = 110;
 
 /**
- * Reddish light that runs across an overdue card every 5 seconds. Sits under the card's
+ * Light in `color` (yellow when just late, red when overdue) that runs across a late card every 5 seconds. Sits under the card's
  * content (touch-transparent). Off when the system asks for reduced motion.
  */
-export function OverdueGlint() {
-  const theme = useTheme();
+export function OverdueGlint({ color }: { color: string }) {
   const reduced = useReducedMotion();
+  // Each colour needs its own gradient id: rows of both colours are on screen together.
+  const id = `glint_${color.replace('#', '')}`;
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
 
@@ -50,13 +49,13 @@ export function OverdueGlint() {
       <Animated.View style={[styles.glint, style]}>
         <Svg width={GLINT_W} height="100%">
           <Defs>
-            <LinearGradient id="glint" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor={theme.danger} stopOpacity={0} />
-              <Stop offset="0.5" stopColor={theme.danger} stopOpacity={0.22} />
-              <Stop offset="1" stopColor={theme.danger} stopOpacity={0} />
+            <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor={color} stopOpacity={0} />
+              <Stop offset="0.5" stopColor={color} stopOpacity={0.22} />
+              <Stop offset="1" stopColor={color} stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width={GLINT_W} height="100%" fill="url(#glint)" />
+          <Rect x="0" y="0" width={GLINT_W} height="100%" fill={`url(#${id})`} />
         </Svg>
       </Animated.View>
     </View>

@@ -22,6 +22,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { getMeta, setMeta } from '@/db/client';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
 import { askMoveOverdue } from '@/features/tasks/actions';
+import { lateness } from '@/features/tasks/lateness';
 import { listDoneToday, listToday } from '@/features/tasks/repository';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -98,7 +99,7 @@ export default function TodayScreen() {
       <SectionHeader title={section.title} count={section.data.length} overdue={section.key === 'overdue' ? overdue : null} />
     );
 
-  const overdueNow = (data ?? []).filter((t) => t.remindAt != null && t.remindAt < now).length;
+  const overdueNow = (data ?? []).filter((t) => lateness(t.remindAt, now) === 'overdue').length;
   const subtitle = `${greeting(now)} · ${formatFullDate(now)}`;
 
   const header = (

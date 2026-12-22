@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Radius, Spacing } from '@/constants/theme';
 import { playSound } from '@/features/sounds/sounds';
 import { completeWithUndo, reopenWithUndo } from '@/features/tasks/actions';
+import { LATE_COLOR, lateness } from '@/features/tasks/lateness';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -19,7 +20,9 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
   const theme = useTheme();
   const t = useT();
   const done = task.doneAt != null;
-  const overdue = !done && task.remindAt != null && task.remindAt < now;
+  const late = done ? null : lateness(task.remindAt, now);
+  /** Yellow once the time has come, red hours later. */
+  const lateColor = late ? LATE_COLOR[late] : null;
   const when = task.remindAt != null ? (timeOnly ? formatTime(task.remindAt) : formatWhen(task.remindAt, now)) : null;
 
   // A repeating task «done today» has already moved on to its next time: nothing to reopen.
@@ -38,12 +41,12 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/task/[id]', params: { id: task.id } })}
-      style={({ pressed }) => [styles.row, overdue && styles.clip, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}>
-      {overdue ? <OverdueGlint /> : null}
+      style={({ pressed }) => [styles.row, late && styles.clip, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}>
+      {lateColor ? <OverdueGlint color={theme[lateColor]} /> : null}
       <Pressable onPress={toggle} disabled={locked} hitSlop={12} accessibilityLabel={done ? t.swipe.reopen : t.swipe.done} style={done && styles.dim}>
-        {overdue ? (
+        {lateColor ? (
           <OverdueNudge>
-            <Icon name="circle" size={26} color="danger" />
+            <Icon name="circle" size={26} color={lateColor} />
           </OverdueNudge>
         ) : (
           <Icon name={done ? 'checkmark.circle.fill' : 'circle'} size={26} color={done ? 'success' : 'textSecondary'} />
@@ -64,8 +67,8 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
           <View style={styles.meta}>
             {when ? (
               <>
-                <Icon name="bell.fill" size={12} color={overdue ? 'danger' : 'accent'} />
-                <AppText variant="caption" color={overdue ? 'danger' : 'textSecondary'}>
+                <Icon name="bell.fill" size={12} color={lateColor ?? 'accent'} />
+                <AppText variant="caption" color={lateColor ?? 'textSecondary'}>
                   {when}
                 </AppText>
               </>
