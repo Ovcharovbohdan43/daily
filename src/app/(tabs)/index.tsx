@@ -16,11 +16,13 @@ import { listStyles, Screen } from '@/components/screen';
 import { SettingsButton } from '@/components/settings-button';
 import { SwipeableTaskRow } from '@/components/swipeable-task-row';
 import { TodaySummary } from '@/components/today-summary';
+import { UpdateCard } from '@/components/update-card';
 import { Illustrations, Ratio } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { getMeta, setMeta } from '@/db/client';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
 import { askMoveOverdue } from '@/features/tasks/actions';
+import { lateness } from '@/features/tasks/lateness';
 import { listDoneToday, listToday } from '@/features/tasks/repository';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -97,12 +99,13 @@ export default function TodayScreen() {
       <SectionHeader title={section.title} count={section.data.length} overdue={section.key === 'overdue' ? overdue : null} />
     );
 
-  const overdueNow = (data ?? []).filter((t) => t.remindAt != null && t.remindAt < now).length;
+  const overdueNow = (data ?? []).filter((t) => lateness(t.remindAt, now) === 'overdue').length;
   const subtitle = `${greeting(now)} · ${formatFullDate(now)}`;
 
   const header = (
     <View>
       <TodaySummary now={now} remaining={data?.length} overdue={overdueNow} onAllDone={celebrate} />
+      <UpdateCard />
       <DumpTip />
       {/* Nothing left open, but things were done today: a small note, the day card already says it. */}
       {view === 'list' && data && data.length === 0 && done.length > 0 ? <AllDoneNote /> : null}

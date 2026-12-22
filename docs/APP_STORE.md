@@ -78,7 +78,7 @@ Authentication → Providers → Apple: включить, в **Client IDs** до
 - **Purchases → Purchase History**: App Functionality (подписка).
 - **User Content → Audio Data**: App Functionality (диктовка; не хранится).
 - **User Content → Other User Content** (текст запросов, задачи для ответа; при включённой синхронизации задачи, списки, чек-листы, дневник, шаблоны и память хранятся на сервере): App Functionality.
-- **User Content → Photos or Videos**: НЕ отмечать: фото не покидают телефон (синхронизация их не передаёт).
+- **User Content → Photos or Videos**: App Functionality, связано с пользователем (функция «Задачи из фото»: снимок уходит на сервер и в Anthropic, не хранится). Прикреплённые к задачам фото телефон не покидают.
 - **Usage Data → Product Interaction**: App Functionality (счётчики ИИ-запросов для лимитов).
 
 Tracking: **No**. Без синхронизации задачи, фото и память лежат только на телефоне. Синхронизация (Pro) включается вручную, поэтому «Other User Content» отмечен как собираемый.

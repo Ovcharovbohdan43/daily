@@ -94,7 +94,7 @@ const fromAsset = (a: ImagePicker.ImagePickerAsset): PickedFile => ({
   size: a.fileSize ?? null,
 });
 
-function deniedAlert(title: string) {
+export function deniedAlert(title: string) {
   const t = tr();
   Alert.alert(title, t.photos.allowInSettings, [
     { text: t.common.cancel, style: 'cancel' },

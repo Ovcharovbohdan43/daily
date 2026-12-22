@@ -19,6 +19,9 @@ export interface TodayTask {
   key: string;
   title: string;
   time: string;
+  /** The time has come, not ticked off yet: orange. */
+  late: boolean;
+  /** Hours late, or from an earlier day: red. */
   overdue: boolean;
 }
 
@@ -104,7 +107,7 @@ const TodayWidgetLayout = (props: TodayProps, env: WidgetEnvironment) => {
         </Text>
         <Spacer />
         {t.time ? (
-          <Text modifiers={[font({ textStyle: 'caption' }), foregroundStyle(t.overdue && !isDone ? 'red' : { type: 'hierarchical', style: 'secondary' })]}>
+          <Text modifiers={[font({ textStyle: 'caption' }), foregroundStyle(t.overdue && !isDone ? 'red' : t.late && !isDone ? 'orange' : { type: 'hierarchical', style: 'secondary' })]}>
             {t.time}
           </Text>
         ) : null}

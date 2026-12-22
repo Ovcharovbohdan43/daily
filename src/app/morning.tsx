@@ -15,6 +15,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { parseQuickInput } from '@/features/quick-add/parse';
 import { confirmFreeTime, confirmMove } from '@/features/tasks/ask';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
+import { LATE_COLOR, lateness } from '@/features/tasks/lateness';
 import { completeTask, createTask, deleteTask, listToday, moveTasks, rescheduleTask, updateTask } from '@/features/tasks/repository';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -236,7 +237,8 @@ function PlanRow({ task, now, onPickTime }: { task: Task; now: number; onPickTim
   const theme = useTheme();
   const t = useT();
   const [title, setTitle] = useState(task.title);
-  const overdue = task.remindAt != null && task.remindAt < now;
+  const late = lateness(task.remindAt, now);
+  const lateColor = late ? LATE_COLOR[late] : null;
   const isToday = task.remindAt != null && task.remindAt >= startOfDay(now).getTime();
 
   const saveTitle = () => {
@@ -259,7 +261,7 @@ function PlanRow({ task, now, onPickTime }: { task: Task; now: number; onPickTim
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           completeTask(task.id);
         }}>
-        <Icon name="circle" size={24} color={overdue ? 'danger' : 'textSecondary'} />
+        <Icon name="circle" size={24} color={lateColor ?? 'textSecondary'} />
       </Pressable>
       <View style={styles.flex}>
         <View style={styles.titleRow}>
@@ -288,8 +290,8 @@ function PlanRow({ task, now, onPickTime }: { task: Task; now: number; onPickTim
         }}
         hitSlop={6}
         style={({ pressed }) => [styles.time, { backgroundColor: theme.surfaceMuted, opacity: pressed ? 0.6 : 1 }]}>
-        <Icon name={task.remindAt ? 'bell.fill' : 'plus'} size={11} color={overdue ? 'danger' : task.remindAt ? 'accent' : 'textSecondary'} />
-        <AppText variant="caption" color={overdue ? 'danger' : task.remindAt ? 'text' : 'textSecondary'} style={styles.bold}>
+        <Icon name={task.remindAt ? 'bell.fill' : 'plus'} size={11} color={lateColor ?? (task.remindAt ? 'accent' : 'textSecondary')} />
+        <AppText variant="caption" color={lateColor ?? (task.remindAt ? 'text' : 'textSecondary')} style={styles.bold}>
           {task.remindAt == null ? t.rituals.morning.setTime : isToday ? formatTime(task.remindAt) : formatWhen(task.remindAt, now)}
         </AppText>
       </Pressable>

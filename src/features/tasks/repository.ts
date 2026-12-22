@@ -2,6 +2,7 @@ import { db } from '@/db/client';
 import { emit } from '@/lib/events';
 import { newId } from '@/lib/id';
 
+import { overdueCutoff } from './lateness';
 import { moveTime, type MoveTarget } from './move-time';
 import { nextOccurrence } from './recurrence';
 import { matchCount, matchesQuery, taskHaystack } from './search';
@@ -300,11 +301,12 @@ export function listImportant(): Promise<Task[]> {
   );
 }
 
+/** Red ones only: a task whose time has just come is not overdue yet (lateness.ts). */
 export function listOverdue(now: number): Promise<Task[]> {
   return query(
     `SELECT ${WITH_COUNTS} FROM tasks WHERE ${ALIVE} AND done_at IS NULL AND remind_at IS NOT NULL AND remind_at < ?
      ORDER BY remind_at`,
-    now,
+    overdueCutoff(now),
   );
 }
 
@@ -319,7 +321,7 @@ export async function smartCounts(now: number, endOfToday: number): Promise<{ to
        SUM(CASE WHEN done_at IS NOT NULL THEN 1 ELSE 0 END) AS done
      FROM tasks WHERE ${ALIVE}`,
     endOfToday,
-    now,
+    overdueCutoff(now),
   );
   return {
     today: row?.today ?? 0,

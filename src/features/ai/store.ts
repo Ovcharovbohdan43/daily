@@ -1,9 +1,16 @@
 import type { DraftTask } from './drafts';
 
 /** Hand-off from the add screen to the review screen (too big for route params). */
-let pending: { transcript: string; drafts: DraftTask[] } | null = null;
+interface Pending {
+  transcript: string;
+  drafts: DraftTask[];
+  /** The photo the tasks were found in. */
+  photoUri?: string;
+}
 
-export function setPendingDrafts(value: { transcript: string; drafts: DraftTask[] }) {
+let pending: Pending | null = null;
+
+export function setPendingDrafts(value: Pending) {
   pending = value;
 }
 

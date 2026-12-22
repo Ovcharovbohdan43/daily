@@ -12,6 +12,8 @@ import { tr } from '@/i18n';
  * sent or who receives it changes, so everyone is asked again.
  */
 const KEY = 'ai_consent';
+/** Photos came later (tasks from a photo): those who allowed AI before are asked about them once. */
+const PHOTO_KEY = 'ai_consent_photo';
 const VERSION = '1';
 
 export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? '';
@@ -35,11 +37,32 @@ export async function hasAiConsent(): Promise<boolean> {
 export async function ensureAiConsent(): Promise<boolean> {
   if (await hasAiConsent()) return true;
   if (asking) return asking;
-  asking = new Promise<boolean>((resolve) => {
+  const { title, body } = tr().aiConsent;
+  asking = ask(title, body, async () => {
+    // The text asked about photos too.
+    await setMeta(PHOTO_KEY, VERSION);
+    await setMeta(KEY, VERSION);
+    set(true);
+  }).finally(() => {
+    asking = null;
+  });
+  return asking;
+}
+
+/** Before a photo is taken for the AI: the general permission, and the one for photos. */
+export async function ensurePhotoConsent(): Promise<boolean> {
+  if (!(await ensureAiConsent())) return false;
+  if ((await getMeta(PHOTO_KEY)) === VERSION) return true;
+  const { photoTitle, photoBody } = tr().aiConsent;
+  return ask(photoTitle, photoBody, () => setMeta(PHOTO_KEY, VERSION));
+}
+
+function ask(title: string, body: string, allow: () => Promise<void>): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
     const t = tr().aiConsent;
     Alert.alert(
-      t.title,
-      t.body,
+      title,
+      body,
       [
         ...(PRIVACY_URL
           ? [{ text: t.policy, onPress: () => { void WebBrowser.openBrowserAsync(PRIVACY_URL); resolve(false); } }]
@@ -48,22 +71,18 @@ export async function ensureAiConsent(): Promise<boolean> {
         {
           text: t.allow,
           onPress: () => {
-            setMeta(KEY, VERSION)
-              .then(() => { set(true); resolve(true); })
-              .catch(() => resolve(false));
+            allow().then(() => resolve(true), () => resolve(false));
           },
         },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     );
-  }).finally(() => {
-    asking = null;
   });
-  return asking;
 }
 
 export async function revokeAiConsent(): Promise<void> {
   await setMeta(KEY, '');
+  await setMeta(PHOTO_KEY, '');
   set(false);
 }
 

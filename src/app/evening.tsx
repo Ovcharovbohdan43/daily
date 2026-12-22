@@ -24,6 +24,7 @@ import {
   snapshotTask,
   type TaskSnapshot,
 } from '@/features/tasks/repository';
+import { LATE_COLOR, lateness } from '@/features/tasks/lateness';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
@@ -107,8 +108,8 @@ export default function EveningScreen() {
                   {task.repeatRule !== 'none' ? <Icon name="repeat" size={13} color="textSecondary" /> : null}
                 </View>
                 <View style={styles.when}>
-                  <Icon name="bell.fill" size={11} color="danger" />
-                  <AppText variant="caption" color="danger">
+                  <Icon name="bell.fill" size={11} color={LATE_COLOR[lateness(task.remindAt, now) ?? 'late']} />
+                  <AppText variant="caption" color={LATE_COLOR[lateness(task.remindAt, now) ?? 'late']}>
                     {formatWhen(task.remindAt!, now)}
                   </AppText>
                 </View>

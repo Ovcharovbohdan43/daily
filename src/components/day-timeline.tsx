@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
+import { LATE_COLOR, lateness } from '@/features/tasks/lateness';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -77,8 +78,8 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
 
       {placed.map(({ task, top, col }) => {
         const done = task.doneAt != null;
-        const late = task.remindAt! < now && !done;
-        const color = late ? theme.danger : task.listColor && task.list !== 'inbox' ? task.listColor : theme.accent;
+        const late = done ? null : lateness(task.remindAt, now);
+        const color = late ? theme[LATE_COLOR[late]] : task.listColor && task.list !== 'inbox' ? task.listColor : theme.accent;
         return (
           <Pressable
             key={task.id}
@@ -105,9 +106,9 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
                     {task.title}
                   </AppText>
                 </View>
-                <AppText variant="caption" style={[styles.time, { color: late ? theme.danger : theme.textSecondary }]}>
+                <AppText variant="caption" style={[styles.time, { color: late ? theme[LATE_COLOR[late]] : theme.textSecondary }]}>
                   {formatTime(task.remindAt!)}
-                  {late ? ` · ${t.today.overdueSuffix}` : ''}
+                  {late ? ` · ${late === 'overdue' ? t.today.overdueSuffix : t.today.lateSuffix}` : ''}
                 </AppText>
               </View>
             </View>

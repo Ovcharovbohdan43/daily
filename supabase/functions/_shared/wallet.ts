@@ -84,6 +84,9 @@ export async function freeLeft(userId: string): Promise<number> {
   return Number(data ?? 0);
 }
 
+/** Photos the free plan may have read before its one free photo counts as used even with no tasks found. */
+export const PHOTO_TRIES = 5;
+
 /** Records what a free call cost us. Never throws (the user already got the answer). */
 export async function spendFree(userId: string, micros: number): Promise<void> {
   if (micros <= 0) return;
@@ -112,15 +115,19 @@ export interface AiStatus {
   bought: number;
   /** When the monthly allowance resets (start of next UTC month). */
   resetsAt: string;
+  /** The free plan's one photo is still there (tasks from a photo are part of Pro). */
+  photoTrial: boolean;
 }
 
 /** What the app shows on the account and paywall screens. */
 export async function aiStatus(userId: string): Promise<AiStatus> {
   const admin = adminClient();
-  const [{ data: profile }, { data: wallet, error }] = await Promise.all([
+  const [{ data: profile }, { data: wallet, error }, photo] = await Promise.all([
     admin.from('profiles').select('pro_until').eq('id', userId).maybeSingle(),
     admin.rpc('ai_wallet_current', { p_user: userId }),
+    admin.rpc('ai_photo_left', { p_user: userId, p_max: PHOTO_TRIES }),
   ]);
+  if (photo.error) console.error('[wallet] photo', photo.error.message);
   if (error) throw new Error(`ai_wallet_current: ${error.message}`);
   const proUntil = (profile?.pro_until as string | null) ?? null;
   const pro = !!proUntil && Date.parse(proUntil) > Date.now();
@@ -133,6 +140,8 @@ export async function aiStatus(userId: string): Promise<AiStatus> {
     monthTotal: CREDITS_PER_MONTH,
     bought: Math.floor(Number(w.credits_micros ?? 0) / CREDIT_MICROS),
     resetsAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(),
+    // Unknown counts as «still there»: parse-tasks decides anyway.
+    photoTrial: photo.data !== false,
   };
 }
 
