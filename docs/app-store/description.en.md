@@ -12,6 +12,7 @@ Say it, and it is planned. Repeating tasks are free, and your tasks stay on your
 • Calendar: your meetings now appear in Today, next to your tasks. Google and Outlook work too, if they are added on your iPhone.
 • Plan my day: tasks without a time go into the free slots between meetings.
 • Day fell apart? Say what happened. Daily keeps up to three main things and offers to move the rest. You see everything first and can undo it with one tap.
+• A stronger assistant (Pro): it finds free time around your meetings, plans a whole day, changes many tasks at once, turns a goal into first steps and shows how your habits are going.
 • No more red. What you did not get to is a calm “Not done” with three buttons: Today, Tomorrow, Remove.
 • Back after a few days away? Daily starts you with one task instead of the whole pile.
 • It is now clear what is free and what credits pay for.
@@ -38,6 +39,7 @@ PLANS THAT SURVIVE REAL LIFE
 
 AN ASSISTANT THAT KNOWS YOUR TASKS
 • “What do I have today?”, “Move the call with mom to 6 pm”
+• “When am I free tomorrow?”, “Move everything I missed to Monday”, “How is my running going?”
 • Memory: tell Daily what to remember (a door code, a size, a birthday) and ask a month later
 • Everything it remembers can be viewed, edited and deleted
 
