@@ -55,6 +55,15 @@ async function sync(p: { db: RawDb }, server: Server, device: string, cursor: { 
   if (pulled.length) cursor.v = pulled[pulled.length - 1].seq;
 }
 
+/**
+ * Lets the clock move on, as it always does between edits on real phones. Without it the edits can
+ * share one millisecond, and then «the later one wins» has nothing to go by.
+ */
+async function tick() {
+  const from = Date.now();
+  while (Date.now() < from + 5) await new Promise((r) => setTimeout(r, 5));
+}
+
 const titles = (raw: DatabaseSync) =>
   (raw.prepare('SELECT title FROM tasks WHERE deleted_at IS NULL ORDER BY id').all() as { title: string }[]).map((r) => r.title);
 
@@ -132,8 +141,9 @@ test('two phones converge: edits, a conflict, a delete, and a first sync with ol
   assert.deepEqual(titles(b.raw), ['Call Ivan', 'Dentist']);
 
   // Both edit t1 offline; B's edit is later, so it wins everywhere.
+  await tick();
   a.raw.prepare("UPDATE tasks SET title = 'Call Ivan at 3' WHERE id = 't1'").run();
-  await new Promise((r) => setTimeout(r, 5));
+  await tick();
   b.raw.prepare("UPDATE tasks SET title = 'Call Ivan tomorrow' WHERE id = 't1'").run();
   // A deletes a checklist-less task for good; B adds one.
   a.raw.prepare("DELETE FROM tasks WHERE id = 't2'").run();

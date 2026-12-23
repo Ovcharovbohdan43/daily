@@ -3,6 +3,8 @@
     "CFBundleDisplayName": "Daily",
     "NSPhotoLibraryUsageDescription": "Daily needs access to your photos to attach pictures and documents to tasks.",
     "NSCameraUsageDescription": "Daily needs the camera to photograph documents for tasks.",
+    "NSCalendarsUsageDescription": "Daily shows your meetings next to your tasks and plans tasks around them. Events stay on your iPhone.",
+    "NSCalendarsFullAccessUsageDescription": "Daily shows your meetings next to your tasks and plans tasks around them. Events stay on your iPhone.",
     "NSMicrophoneUsageDescription": "Daily needs the microphone so you can dictate tasks."
   },
   "android": {

@@ -92,7 +92,10 @@ export function taskView(t: Task, occurrences?: number[], now = Date.now()): Tas
 export function occurrencesIn(t: Task, from: number, to: number, limit = 10): number[] {
   if (t.remindAt == null) return [];
   if (t.repeatRule === 'none') return t.remindAt >= from && t.remindAt < to ? [t.remindAt] : [];
-  return occurrencesAfter(t.remindAt, t.repeatRule, from - 1, limit).filter((x) => x < to);
+  const regular = occurrencesAfter(t.remindAt, t.repeatRule, from - 1, limit).filter((x) => x < to);
+  // One occurrence moved to another time: the series itself is already on its next one.
+  const moved = t.snoozeAt != null && t.snoozeAt < t.remindAt && t.snoozeAt >= from && t.snoozeAt < to ? [t.snoozeAt] : [];
+  return [...moved, ...regular];
 }
 
 function line(t: Task, at: number, listName: (id: string) => string): string {
@@ -153,7 +156,7 @@ export function buildChatContext(
       continue;
     }
     if (t.remindAt < today0) overdue.push(line(t, t.remindAt, listName));
-    for (const at of occurrencesIn(t, Math.max(today0, t.remindAt), weekEnd, 8)) {
+    for (const at of occurrencesIn(t, today0, weekEnd, 8)) {
       if (at < todayEnd) today.push(line(t, at, listName));
       else week.push([at, line(t, at, listName)]);
     }

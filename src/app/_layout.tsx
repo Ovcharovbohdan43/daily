@@ -20,6 +20,8 @@ import { loadAccent } from '@/features/appearance/accent';
 import { startBriefs } from '@/features/reminders/brief';
 import { startAgent } from '@/features/agent/agent';
 import { loadSounds } from '@/features/sounds/sounds';
+import { startComeback } from '@/features/comeback/comeback';
+import { countLaunch } from '@/features/review/ask';
 import { isOnboarded } from '@/features/onboarding/state';
 import { tr, useT } from '@/i18n';
 import { loadLang } from '@/i18n/persist';
@@ -58,6 +60,8 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
         await Promise.all([loadAccent().catch(() => {}), loadLang().catch(() => {}).then(onLang)]);
         void loadSounds().catch(() => {});
         setOnboarded(await isOnboarded().catch(() => true));
+        await startComeback().catch((e) => console.warn('[boot] comeback', e));
+        void countLaunch().catch(() => {});
         startAccount();
         startBilling();
         startSync();
@@ -142,6 +146,7 @@ function App({ onBooted, onLang }: { onBooted: () => void; onLang: () => void })
           <Stack.Screen name="ai-review" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="morning" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="evening" options={{ presentation: 'modal', headerShown: false }} />
+          <Stack.Screen name="plan" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="week" options={{ presentation: 'modal', headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="assistant-intro" options={{ presentation: 'fullScreenModal', headerShown: false }} />

@@ -8,6 +8,7 @@ import { accessToken, getAccount, onAccountChange, signedOutByUser } from '@/fea
 import { listLists } from '@/features/lists/repository';
 import { countMemories, purgeDeletedMemories } from '@/features/memory/repository';
 import { listAllOpen, listDoneToday } from '@/features/tasks/repository';
+import { noteTrouble } from '@/lib/trouble';
 
 import { buildChatContext } from './context';
 import { runTool, undoChatAction, type ChatAction } from './tools';
@@ -92,6 +93,7 @@ let stopRequested = false;
 
 function set(next: Partial<ChatState>) {
   state = { ...state, ...next };
+  if (next.error) noteTrouble();
   listeners.forEach((l) => l());
   if ('messages' in next || 'actions' in next || 'notes' in next) scheduleSave();
 }
@@ -245,7 +247,7 @@ export function userText(m: Message): string | null {
 }
 
 /** Tools that only read: while they run the chat says «Смотрю задачи», not «Вношу изменения». */
-const READ_ONLY = new Set(['find_tasks', 'recall', 'list_templates', 'read_journal', 'done_report']);
+const READ_ONLY = new Set(['find_tasks', 'recall', 'list_templates', 'read_journal', 'done_report', 'free_time', 'habit_stats', 'open_screen']);
 
 async function contextBlock(typed: string): Promise<string> {
   const [lists, open, memoryCount, done] = await Promise.all([listLists(), listAllOpen(), countMemories().catch(() => null), listDoneToday().catch(() => null)]);
@@ -442,7 +444,8 @@ async function callServer(messages: Message[], onText: (t: string) => void): Pro
     try {
       res = await fetch(CHAT_URL, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        // x-app-tools: this build can run the second set of tools (older builds cannot).
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'text/event-stream', 'x-app-tools': '2' },
         body: JSON.stringify({ messages }),
         signal: controller.signal,
       });

@@ -163,6 +163,19 @@ function fakeTools(c: Case) {
         return { saved: { day: input.day, text: input.text } };
       case 'done_report':
         return { total: 7, by_day: { '2026-12-07': 3, '2026-12-08': 4 }, by_list: { work: 5, inbox: 2 }, items: [{ id: 'd1', title: 'Сдать отчёт', done: '2026-12-08T17:10' }] };
+      case 'free_time':
+        return { calendar: 'connected, meetings are taken into account', hours_checked: '09:00-21:00', days: [{ day: '2026-12-09', free: ['16:00-17:30', '19:00-21:00'] }, { day: '2026-12-10', free: ['09:00-11:00', '14:00-21:00'] }] };
+      case 'plan_day':
+        return { calendar: 'connected, meetings are taken into account', placed: ((input.tasks as { id: string }[]) ?? []).map((x, i) => ({ id: x.id, title: tasks.find((t) => t.id === x.id)?.title, when: `${input.day}T${16 + i}:00` })) };
+      case 'bulk_change':
+        return { changed: ((input.ids as string[]) ?? []).length };
+      case 'habit_stats':
+        return { days: input.days, habits: [{ id: 'h1', title: 'Бег', repeat: 'every day at 07:00', done: 9, last_done: '2026-12-08', days_in_a_row: 2 }] };
+      case 'set_nagging':
+      case 'update_list':
+      case 'delete_list':
+      case 'open_screen':
+        return { ok: true };
       default:
         return { error: `unknown tool ${name}` };
     }
@@ -172,7 +185,7 @@ function fakeTools(c: Case) {
 async function turn(url: string, token: string, messages: Message[]): Promise<{ content: Block[]; stop_reason: string | null }> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'x-planner-token': token, 'Content-Type': 'application/json', ...(process.env.EVAL_MODEL ? { 'x-eval-model': process.env.EVAL_MODEL } : {}) },
+    headers: { 'x-app-tools': '2', 'x-planner-token': token, 'Content-Type': 'application/json', ...(process.env.EVAL_MODEL ? { 'x-eval-model': process.env.EVAL_MODEL } : {}) },
     body: JSON.stringify({ messages }),
   });
   const data = await res.json().catch(() => ({}));

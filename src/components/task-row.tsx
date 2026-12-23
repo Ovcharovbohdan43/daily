@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { playSound } from '@/features/sounds/sounds';
-import { completeWithUndo, reopenWithUndo } from '@/features/tasks/actions';
+import { completeWithUndo, dropWithUndo, moveWithUndo, reopenWithUndo } from '@/features/tasks/actions';
 import { LATE_COLOR, lateness } from '@/features/tasks/lateness';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -16,12 +16,14 @@ import { AppText } from './app-text';
 import { Icon } from './icon';
 import { OverdueGlint, OverdueNudge } from './overdue-glint';
 
-export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Task; now: number; timeOnly?: boolean }) {
+/** `plain`: no «Не успел» label and buttons (the one task shown after a break). */
+export const TaskRow = memo(function TaskRow({ task, now, timeOnly, plain }: { task: Task; now: number; timeOnly?: boolean; plain?: boolean }) {
   const theme = useTheme();
   const t = useT();
   const done = task.doneAt != null;
   const late = done ? null : lateness(task.remindAt, now);
-  /** Yellow once the time has come, red hours later. */
+  const missed = late === 'overdue' && !plain;
+  /** Yellow once the time has come, a neutral grey hours later. */
   const lateColor = late ? LATE_COLOR[late] : null;
   const when = task.remindAt != null ? (timeOnly ? formatTime(task.remindAt) : formatWhen(task.remindAt, now)) : null;
 
@@ -41,12 +43,12 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/task/[id]', params: { id: task.id } })}
-      style={({ pressed }) => [styles.row, late && styles.clip, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}>
-      {lateColor ? <OverdueGlint color={theme[lateColor]} /> : null}
+      style={({ pressed }) => [styles.row, late === 'late' && styles.clip, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}>
+      {late === 'late' ? <OverdueGlint color={theme[LATE_COLOR.late]} /> : null}
       <Pressable onPress={toggle} disabled={locked} hitSlop={12} accessibilityLabel={done ? t.swipe.reopen : t.swipe.done} style={done && styles.dim}>
-        {lateColor ? (
+        {late === 'late' ? (
           <OverdueNudge>
-            <Icon name="circle" size={26} color={lateColor} />
+            <Icon name="circle" size={26} color={LATE_COLOR.late} />
           </OverdueNudge>
         ) : (
           <Icon name={done ? 'checkmark.circle.fill' : 'circle'} size={26} color={done ? 'success' : 'textSecondary'} />
@@ -65,6 +67,13 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
         </View>
         {when || task.list !== 'inbox' || task.checklistTotal > 0 || task.attachmentCount > 0 ? (
           <View style={styles.meta}>
+            {missed ? (
+              <View style={[styles.missed, { backgroundColor: theme.surfaceMuted }]}>
+                <AppText variant="caption" color="textSecondary" style={styles.strong}>
+                  {t.today.missed}
+                </AppText>
+              </View>
+            ) : null}
             {when ? (
               <>
                 <Icon name="bell.fill" size={12} color={lateColor ?? 'accent'} />
@@ -105,10 +114,35 @@ export const TaskRow = memo(function TaskRow({ task, now, timeOnly }: { task: Ta
             ) : null}
           </View>
         ) : null}
+        {missed ? (
+          <View style={styles.actions}>
+            <RowButton label={t.today.toToday} onPress={() => void moveWithUndo(task, 'today')} />
+            <RowButton label={t.today.toTomorrow} onPress={() => void moveWithUndo(task, 'tomorrow')} />
+            <RowButton label={t.today.drop} onPress={() => void dropWithUndo(task)} />
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );
 });
+
+function RowButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync();
+        onPress();
+      }}
+      hitSlop={{ top: 6, bottom: 6 }}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.action, { backgroundColor: theme.surfaceMuted, opacity: pressed ? 0.6 : 1 }]}>
+      <AppText variant="caption" style={styles.strong} numberOfLines={1}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
 
 const styles = StyleSheet.create({
   dim: { opacity: 0.55 },
@@ -121,6 +155,10 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     minHeight: 56,
   },
+  strong: { fontWeight: '600' },
+  missed: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: Radius.pill },
+  actions: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  action: { flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.sm },
   clip: { overflow: 'hidden' },
   body: { flex: 1, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

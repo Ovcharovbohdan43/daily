@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { getMeta, setMeta } from '@/db/client';
+import { isComeback } from '@/features/comeback/comeback';
 import { countCompletions } from '@/features/stats/repository';
 import { countUnfinished } from '@/features/tasks/repository';
 import { addDays } from '@/lib/dates';
@@ -17,7 +18,8 @@ let busy = false;
  * so closing it never brings it back the same day / week. Call only while the tabs are on screen.
  */
 export async function checkRituals(now = Date.now()): Promise<Ritual | null> {
-  if (busy) return null;
+  // After a break Today shows one thing; a screen listing everything would undo that.
+  if (busy || isComeback()) return null;
   busy = true;
   try {
     const week = reportWeek(now);

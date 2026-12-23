@@ -55,6 +55,8 @@ export default function UpcomingScreen() {
       if (t.remindAt == null) continue;
       // A month holds at most a few hundred occurrences even for the densest rules.
       const times = occurrencesAfter(t.remindAt, t.repeatRule, rangeStart - 1, 400).filter((x) => x < rangeEnd);
+      // One occurrence of a series moved to another day.
+      if (t.repeatRule !== 'none' && t.snoozeAt != null && t.snoozeAt < t.remindAt) times.push(t.snoozeAt);
       for (const ts of times) {
         if (ts < rangeStart || ts >= rangeEnd) continue;
         const key = startOfDay(ts).getTime();

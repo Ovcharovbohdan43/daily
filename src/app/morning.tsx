@@ -64,7 +64,8 @@ export default function MorningScreen() {
   const setTime = async (task: Task, at: number) => {
     if (!(await confirmFreeTime(at, task.id))) return;
     Haptics.selectionAsync();
-    if (task.remindAt != null && task.remindAt < startToday) await rescheduleTask(task, at);
+    // A repeating task moves for today only; its schedule stays.
+    if (task.remindAt != null && (task.repeatRule !== 'none' || task.remindAt < startToday)) await rescheduleTask(task, at);
     else await updateTask(task.id, { remindAt: at });
   };
 
@@ -103,7 +104,6 @@ export default function MorningScreen() {
         {overdue.length > 0 ? (
           <Group
             title={t.rituals.morning.overdue}
-            danger
             action={{
               label: t.rituals.morning.allToday,
               onPress: async () => {
@@ -203,19 +203,17 @@ function Pill({ icon, text, tint }: { icon: Parameters<typeof Icon>[0]['name']; 
 
 function Group({
   title,
-  danger,
   action,
   children,
 }: {
   title: string;
-  danger?: boolean;
   action?: { label: string; onPress: () => void };
   children: ReactNode;
 }) {
   return (
     <Animated.View layout={LinearTransition} style={styles.group}>
       <View style={styles.groupHeader}>
-        <AppText variant="section" color={danger ? 'danger' : 'textSecondary'} style={styles.flex}>
+        <AppText variant="section" color="textSecondary" style={styles.flex}>
           {title}
         </AppText>
         {action ? (

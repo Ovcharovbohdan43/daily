@@ -1,8 +1,12 @@
 import { db } from '@/db/client';
+import { startOfDay } from '@/lib/dates';
 import { emit } from '@/lib/events';
 import { newId } from '@/lib/id';
 
+import type { Change } from '@/features/planner/schedule';
+
 import { overdueCutoff } from './lateness';
+import { atMovedTime, hasMovedOccurrence, nextAfterMove } from './moved';
 import { moveTime, type MoveTarget } from './move-time';
 import { nextOccurrence } from './recurrence';
 import { matchCount, matchesQuery, taskHaystack } from './search';
@@ -93,7 +97,10 @@ export async function completeTask(id: string, occurrence?: number): Promise<voi
   const task = await getTask(id);
   if (!task) return;
   const now = Date.now();
-  if (task.repeatRule !== 'none' && task.remindAt != null) {
+  if (hasMovedOccurrence(task, now) && (occurrence == null || occurrence === task.snoozeAt)) {
+    // One moved occurrence is done; the series already stands on its next time.
+    await db.runAsync('UPDATE tasks SET snooze_at = NULL, updated_at = ? WHERE id = ?', now, id);
+  } else if (task.repeatRule !== 'none' && task.remindAt != null) {
     // Skip past the occurrence being completed (now, the current anchor, or an explicit one).
     const after = Math.max(now, task.remindAt, occurrence ?? 0);
     const next = nextOccurrence(task.remindAt, task.repeatRule, after);
@@ -118,7 +125,7 @@ export async function completeTask(id: string, occurrence?: number): Promise<voi
 export async function skipOccurrence(id: string, now = Date.now()): Promise<number | null> {
   const task = await getTask(id);
   if (!task || task.repeatRule === 'none' || task.remindAt == null) return null;
-  const next = nextOccurrence(task.remindAt, task.repeatRule, Math.max(now, task.remindAt));
+  const next = nextAfterMove(task, now);
   if (next == null) await db.runAsync('UPDATE tasks SET done_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', now, now, id);
   else await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', next, now, id);
   emit('tasks:changed');
@@ -172,13 +179,19 @@ async function query(sql: string, ...params: (string | number)[]): Promise<Task[
 }
 
 /** Overdue + today + tasks without a time (inbox), open only. */
-export function listToday(endOfToday: number): Promise<Task[]> {
-  return query(
+export async function listToday(endOfToday: number): Promise<Task[]> {
+  const rows = await query(
     `SELECT ${WITH_COUNTS} FROM tasks WHERE ${ALIVE} AND done_at IS NULL
-       AND (remind_at IS NULL OR remind_at <= ?)
+       AND (remind_at IS NULL OR remind_at <= ? OR (snooze_at >= ? AND snooze_at <= ?))
      ORDER BY priority DESC, remind_at IS NULL, remind_at, created_at`,
     endOfToday,
+    startOfDay(endOfToday).getTime(),
+    endOfToday,
   );
+  // A repeating task moved to today comes with its moved time; one only snoozed early stays out.
+  const tasks = rows.map((t) => atMovedTime(t, endOfToday)).filter((t) => t.remindAt == null || t.remindAt <= endOfToday);
+  // Moved ones take their place among the times (the sort is stable, so the rest keeps its order).
+  return tasks.sort((a, b) => b.priority - a.priority || Number(a.remindAt == null) - Number(b.remindAt == null) || (a.remindAt ?? 0) - (b.remindAt ?? 0));
 }
 
 export function listUpcoming(endOfToday: number): Promise<Task[]> {
@@ -342,15 +355,56 @@ export { moveTime, type MoveTarget } from './move-time';
 export async function moveTasks(tasks: Task[], target: MoveTarget, now = Date.now()): Promise<void> {
   await db.withTransactionAsync(async () => {
     for (const t of tasks) {
-      if (t.remindAt == null) continue;
+      // Lists show a moved occurrence at its own time; the series is read from the database.
+      const saved = await getTask(t.id);
+      if (t.remindAt == null || !saved) continue;
       const at = target === 'notime' ? null : moveTime(t.remindAt, target, now);
-      const next = t.repeatRule === 'none' ? null : nextOccurrence(t.remindAt, t.repeatRule, now);
+      const next = nextAfterMove(saved, now);
       if (next == null) {
         // One-off, or a series with nothing left: the time itself moves.
         await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ?', at, now, t.id);
       } else {
         await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = ?, updated_at = ? WHERE id = ?', next, at, now, t.id);
       }
+    }
+  });
+  emit('tasks:changed');
+}
+
+/**
+ * Sets the times of a plan in one transaction. A task that changed since the plan was shown is
+ * skipped. Returns what was applied.
+ */
+export async function applyTimes(changes: readonly Change[]): Promise<Change[]> {
+  const done: Change[] = [];
+  await db.withTransactionAsync(async () => {
+    for (const c of changes) {
+      const r = await db.runAsync(
+        `UPDATE tasks SET remind_at = ?, snooze_at = NULL, updated_at = ? WHERE id = ? AND remind_at IS ? AND done_at IS NULL AND ${ALIVE}`,
+        c.to,
+        Date.now(),
+        c.id,
+        c.from.remindAt,
+      );
+      if (r.changes > 0) done.push(c);
+    }
+  });
+  emit('tasks:changed');
+  return done;
+}
+
+/** Takes a plan back: only tasks still open and still at the time the plan gave them. */
+export async function revertTimes(changes: readonly Change[]): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    for (const c of changes) {
+      await db.runAsync(
+        `UPDATE tasks SET remind_at = ?, snooze_at = ?, updated_at = ? WHERE id = ? AND remind_at IS ? AND done_at IS NULL AND ${ALIVE}`,
+        c.from.remindAt,
+        c.from.snoozeAt,
+        Date.now(),
+        c.id,
+        c.to,
+      );
     }
   });
   emit('tasks:changed');
@@ -410,11 +464,13 @@ export async function countUnfinished(now = Date.now()): Promise<number> {
 }
 
 /**
- * Moves one task to an exact time. One-off: the time itself moves. Repeating: the missed
+ * Moves one task to an exact time. One-off: the time itself moves. Repeating: the pending
  * occurrence is skipped and a one-off fire is added at `at`, so the series keeps its schedule.
  */
 export async function rescheduleTask(task: Task, at: number, now = Date.now()): Promise<void> {
-  const next = task.repeatRule === 'none' || task.remindAt == null ? null : nextOccurrence(task.remindAt, task.repeatRule, now);
+  const saved = await getTask(task.id);
+  if (!saved) return;
+  const next = nextAfterMove(saved, now);
   if (next == null) {
     await db.runAsync('UPDATE tasks SET remind_at = ?, snooze_at = NULL, done_at = NULL, updated_at = ? WHERE id = ?', at, now, task.id);
   } else {

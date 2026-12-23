@@ -11,6 +11,7 @@ import { useAccount } from '@/features/account/session';
 import { syncPurchases, useAiStatus } from '@/features/account/wallet';
 import { useTheme } from '@/hooks/use-theme';
 import { tr, useT } from '@/i18n';
+import { noteTrouble } from '@/lib/trouble';
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
@@ -52,6 +53,7 @@ export function ProOffer({ onPro }: { onPro?: () => void }) {
       await fn();
     } catch (e) {
       console.warn('[offer]', e);
+      noteTrouble();
       Alert.alert(tr().paywall.failed, e instanceof Error ? e.message : undefined);
     } finally {
       setBusy(null);

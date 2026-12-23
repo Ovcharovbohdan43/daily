@@ -48,7 +48,7 @@ import {
   type ChatErrorCode,
   type ChatState,
 } from '@/features/chat/session';
-import type { ChatAction } from '@/features/chat/tools';
+import { SCREENS, type ChatAction, type ScreenName } from '@/features/chat/tools';
 import { takePendingQuestion } from '@/features/chat/ask';
 import { isAssistantIntroSeen } from '@/features/onboarding/state';
 import { useTheme } from '@/hooks/use-theme';
@@ -442,7 +442,7 @@ function EdgeFade({ edge, color }: { edge: 'top' | 'bottom'; color: string }) {
 function pickSuggestions(s: ReturnType<typeof useT>['chat']['suggestions'], hour: number): string[] {
   const first = hour < 12 ? s.plan : hour >= 18 ? s.review : s.today;
   const second = hour >= 18 ? s.tomorrow : hour < 12 ? s.today : s.overdue;
-  return [first, second, s.checklist, s.memory];
+  return [first, second, s.free, s.checklist];
 }
 
 /** «- », «• » or «1. » at the start of a line: an item of a list. */
@@ -531,15 +531,25 @@ function Row({ item }: { item: Exclude<Item, { type: 'answers' }> }) {
       checklistUpdated: 'checklist',
       listCreated: 'folder.fill',
       journalSaved: 'book.closed.fill',
+      planned: 'calendar.badge.clock',
+      bulk: 'checklist',
+      nagging: 'bell.badge.fill',
+      listUpdated: 'folder.fill',
+      listDeleted: 'trash.circle.fill',
+      openScreen: 'arrow.up.right',
     }[a.kind] as Parameters<typeof Icon>[0]['name'];
-    const openable = !a.undone && a.kind !== 'deleted' && a.kind !== 'forgotten';
+    const openable = !a.undone && a.kind !== 'deleted' && a.kind !== 'forgotten' && a.kind !== 'listDeleted' && a.kind !== 'bulk';
     return (
       <Animated.View entering={entering}>
       <Pressable
         disabled={!openable}
         onPress={() =>
           router.push(
-            a.target === 'memory'
+            a.target === 'screen'
+              ? SCREENS[a.taskId as ScreenName]
+              : a.kind === 'planned'
+                ? '/upcoming'
+                : a.target === 'memory'
               ? '/memory'
               : a.target === 'template'
                 ? { pathname: '/template-edit', params: { id: a.taskId } }
@@ -557,11 +567,11 @@ function Row({ item }: { item: Exclude<Item, { type: 'answers' }> }) {
             {a.undone ? t.chat.undone : t.chat[a.kind]}
             {a.detail ? ` · ${a.detail}` : ''}
           </AppText>
-          <AppText variant="bodyStrong" numberOfLines={2} style={a.undone ? styles.struck : undefined}>
+          <AppText variant="bodyStrong" numberOfLines={a.kind === 'planned' ? 12 : 2} style={a.undone ? styles.struck : undefined}>
             {a.title}
           </AppText>
         </View>
-        {!a.undone ? (
+        {!a.undone && a.undo.type !== 'none' ? (
           <Pressable
             hitSlop={8}
             onPress={() => {

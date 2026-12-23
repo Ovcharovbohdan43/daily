@@ -62,6 +62,21 @@ export default function PaywallScreen() {
           </View>
         ) : null}
 
+        {!pro ? (
+          <View style={[styles.card, { backgroundColor: theme.surface }]}>
+            <AppText variant="bodyStrong">{t.paywall.creditsTitle}</AppText>
+            <AppText variant="caption" color="textSecondary">
+              {t.paywall.creditsHint}
+            </AppText>
+            <AppText variant="bodyStrong">{t.paywall.freeTitle}</AppText>
+            {t.paywall.freeList.map((p) => (
+              <AppText key={p} variant="caption" color="textSecondary">
+                {`• ${p}`}
+              </AppText>
+            ))}
+          </View>
+        ) : null}
+
         {signedIn && ai && (ai.pro || ai.bought > 0) ? (
           <View style={[styles.card, { backgroundColor: theme.surface }]}>
             <AppText variant="bodyStrong">{t.paywall.credits}</AppText>
@@ -72,9 +87,11 @@ export default function PaywallScreen() {
                 {t.paywall.resets(t.dates.dayMonth(resets.getDate(), t.dates.monthsGen[resets.getMonth()]))}
               </AppText>
             ) : null}
-            <AppText variant="caption" color="textSecondary">
-              {t.paywall.creditsHint}
-            </AppText>
+            {ai.pro ? (
+              <AppText variant="caption" color="textSecondary">
+                {t.paywall.creditsHint}
+              </AppText>
+            ) : null}
           </View>
         ) : null}
 

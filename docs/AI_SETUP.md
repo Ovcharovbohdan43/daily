@@ -127,6 +127,17 @@ npx supabase functions deploy parse-tasks --no-verify-jwt --use-api
 - Free tier limits: the built-in e-mail sender is rate-limited and custom e-mail templates (6-digit codes)
   need a custom SMTP provider (e.g. Resend). Set it up before inviting other users.
 
+## Планирование дня (`plan-day`)
+
+ИИ решает, что важнее и сколько займёт; время ставит телефон (`src/features/planner/schedule.ts`).
+Один раз: `npx supabase db push` (миграция `20261226120000_day_rescues.sql`), затем
+`npx supabase functions deploy plan-day`. Секреты по желанию: `PLAN_MODEL`, `RESCUES_FREE` (3 на аккаунт).
+Без функции оба экрана работают по правилам на телефоне, без ИИ.
+
+Ассистент (`chat`): сборки от 1.1.0 шлют заголовок `x-app-tools: 2` и получают второй набор
+инструментов (`MORE_TOOLS`, `MORE_PROMPT`): свободное время, план дня, действия над многими задачами,
+привычки, списки, экраны. Старым сборкам сервер отвечает как раньше. Проверка: `npm run eval:chat -- v2`.
+
 ## Pro и ИИ-кредиты (RevenueCat + App Store)
 
 Что платное: только ИИ. Ассистент «Дейли» работает с Pro или на купленных кредитах; диктовка бесплатна

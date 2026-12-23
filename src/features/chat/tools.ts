@@ -1,6 +1,7 @@
 import { parseLocal, toRepeat, type RawTask } from '@/features/ai/drafts';
 import { saveNoteAndNotify, getNote, notesBetween } from '@/features/journal/repository';
-import { createList, deleteList, LIST_COLORS, LIST_ICONS, listLists } from '@/features/lists/repository';
+import { loadMeetings, readCalendarState } from '@/features/calendar/calendar';
+import { createList, deleteList, INBOX_ID, LIST_COLORS, LIST_ICONS, listByIdTasks, listLists, restoreList, updateList, type List } from '@/features/lists/repository';
 import { createMemory, deleteMemory, getMemory, restoreMemory, searchMemories, updateMemoryText, type Memory } from '@/features/memory/repository';
 import {
   addChecklistItems,
@@ -14,6 +15,7 @@ import {
 import { findConflicts } from '@/features/tasks/conflicts';
 import { splitRule, withUntil } from '@/features/tasks/recurrence';
 import {
+  applyTimes,
   completeTask,
   createTask,
   deleteTask,
@@ -25,6 +27,7 @@ import {
   rescheduleTask,
   restoreSnapshot,
   restoreTask,
+  revertTimes,
   searchTasks,
   skipOccurrence,
   snapshotTask,
@@ -33,9 +36,10 @@ import {
   type TaskSnapshot,
 } from '@/features/tasks/repository';
 import type { ChecklistItem, RepeatRule, Task } from '@/features/tasks/types';
+import { dayWindow, freeWindows, planDay, taskBusy, type Change } from '@/features/planner/schedule';
 import { cleanItems, createTemplate, deleteTemplate, listTemplates } from '@/features/templates/repository';
 import { tr } from '@/i18n';
-import { addDays, atTime, endOfDay, formatWhen } from '@/lib/dates';
+import { addDays, atTime, DAY, endOfDay, formatDayHeader, formatWhen, MINUTE, startOfDay } from '@/lib/dates';
 
 import { localStamp, occurrencesIn, taskView } from './context';
 
@@ -51,14 +55,21 @@ export type UndoData =
   | { type: 'checklist_restore'; items: ChecklistItem[] }
   | { type: 'list_delete'; id: string }
   | { type: 'journal_text'; day: string; text: string }
+  | { type: 'times'; changes: Change[] }
+  | { type: 'nag'; id: string; nagMin: number | null }
+  | { type: 'list_fields'; list: List }
+  | { type: 'list_restore'; list: List; taskIds: string[] }
+  | { type: 'batch'; items: UndoData[] }
+  /** Nothing was changed (a link to a screen). */
+  | { type: 'none' }
   | { type: 'snapshot'; snap: TaskSnapshot; fields?: Required<Pick<TaskPatch, 'title' | 'notes' | 'list' | 'repeatRule' | 'priority'>> & { preRemindMin: number | null } };
 
 /** A change the assistant made, shown in the chat as a card with Undo. */
 export interface ChatAction {
   toolUseId: string;
-  kind: 'created' | 'updated' | 'completed' | 'skipped' | 'reopened' | 'deleted' | 'remembered' | 'memoryUpdated' | 'forgotten' | 'checklistAdded' | 'checklistUpdated' | 'templateCreated' | 'listCreated' | 'journalSaved';
+  kind: 'created' | 'updated' | 'completed' | 'skipped' | 'reopened' | 'deleted' | 'remembered' | 'memoryUpdated' | 'forgotten' | 'checklistAdded' | 'checklistUpdated' | 'templateCreated' | 'listCreated' | 'journalSaved' | 'planned' | 'bulk' | 'nagging' | 'listUpdated' | 'listDeleted' | 'openScreen';
   /** What the card is about: a task (default), a memory or a checklist template; `taskId` then holds its id. */
-  target?: 'memory' | 'template' | 'list' | 'journal';
+  target?: 'memory' | 'template' | 'list' | 'journal' | 'screen';
   taskId: string;
   title: string;
   /** «Завтра, 15:00» or «без времени»; empty when the time did not change. */
@@ -67,9 +78,16 @@ export interface ChatAction {
   undone?: boolean;
 }
 
-export async function undoChatAction(a: ChatAction): Promise<void> {
-  const u = a.undo;
-  if (u.type === 'memory_delete') await deleteMemory(u.id);
+export const undoChatAction = (a: ChatAction): Promise<void> => applyUndo(a.undo);
+
+async function applyUndo(u: UndoData): Promise<void> {
+  if (u.type === 'batch') for (const item of u.items) await applyUndo(item);
+  else if (u.type === 'none') return;
+  else if (u.type === 'times') await revertTimes(u.changes);
+  else if (u.type === 'nag') await updateTask(u.id, { nagMin: u.nagMin });
+  else if (u.type === 'list_fields') await updateList(u.list.id, u.list);
+  else if (u.type === 'list_restore') await restoreList(u.list, u.taskIds);
+  else if (u.type === 'memory_delete') await deleteMemory(u.id);
   else if (u.type === 'memory_restore') await restoreMemory(u.id);
   else if (u.type === 'memory_text') await updateMemoryText(u.id, u.text);
   else if (u.type === 'checklist_delete') await deleteChecklistItems(u.ids);
@@ -171,6 +189,22 @@ export async function runTool(name: string, input: unknown, toolUseId: string): 
         return await journalWrite(args, toolUseId);
       case 'done_report':
         return await doneReport(args);
+      case 'free_time':
+        return await freeTime(args);
+      case 'plan_day':
+        return await arrangeDay(args, toolUseId);
+      case 'bulk_change':
+        return await bulkChange(args, toolUseId);
+      case 'set_nagging':
+        return await setNagging(args, toolUseId);
+      case 'update_list':
+        return await listUpdate(args, toolUseId);
+      case 'delete_list':
+        return await listDelete(args, toolUseId);
+      case 'habit_stats':
+        return await habitStats(args);
+      case 'open_screen':
+        return openScreen(args, toolUseId);
       default:
         return fail(`unknown tool ${name}`);
     }
@@ -620,4 +654,228 @@ async function doneReport(a: Input): Promise<ToolOutcome> {
     items,
     note: all.length > items.length ? `Only the latest ${items.length} completions are listed.` : undefined,
   });
+}
+
+// ---------- planning ----------
+
+/** The day's taken times. Meetings give only their times: titles and people never leave the phone. */
+async function busyOn(at: number, open: Task[], skip?: ReadonlySet<string>) {
+  const meetings = (await loadMeetings(at)).filter((m) => m.busy).map(({ start, end }) => ({ start, end }));
+  return { meetings, all: [...meetings, ...taskBusy(open, at, skip)] };
+}
+
+const calendarNote = async () =>
+  (await readCalendarState()) === 'on' ? 'connected, meetings are taken into account' : 'not connected: only tasks are taken into account';
+
+async function freeTime(a: Input): Promise<ToolOutcome> {
+  const from = dayArg(a.from);
+  const to = dayArg(a.to);
+  if (!from || !to) return fail('from and to must be YYYY-MM-DD');
+  const now = Date.now();
+  const first = Math.max(startOfDay(readDay(from)!).getTime(), startOfDay(now).getTime());
+  const last = Math.min(readDay(to)!, addDays(first, 13).getTime());
+  const min = typeof a.min_minutes === 'number' && a.min_minutes > 0 ? Math.min(720, a.min_minutes) : 30;
+  const open = await listAllOpen();
+  const days = [];
+  for (let at = first; at <= last; at = addDays(at, 1).getTime()) {
+    const { from: start, to: end } = dayWindow(at, now);
+    const free = freeWindows((await busyOn(at, open)).all, start, end, min * MINUTE);
+    days.push({ day: day(at), free: free.map((w) => `${localStamp(w.start).slice(11)}-${localStamp(w.end).slice(11)}`) });
+  }
+  return ok({ calendar: await calendarNote(), hours_checked: '09:00-21:00', days });
+}
+
+async function arrangeDay(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const target = dayArg(a.day);
+  if (!target) return fail('day must be YYYY-MM-DD');
+  const at = startOfDay(readDay(target)!).getTime();
+  const now = Date.now();
+  if (at < startOfDay(now).getTime()) return fail('the day is in the past');
+  const open = await listAllOpen();
+  const byId = new Map(open.map((t) => [t.id, t]));
+  const minutes: Record<string, number> = {};
+  const picked: Task[] = [];
+  const skipped: string[] = [];
+  for (const x of Array.isArray(a.tasks) ? (a.tasks as { id?: unknown; minutes?: unknown }[]).slice(0, 30) : []) {
+    const task = byId.get(str(x?.id) ?? '');
+    // A repeating task keeps its schedule: its time is worked around.
+    if (!task || task.repeatRule !== 'none') {
+      skipped.push(String(x?.id));
+      continue;
+    }
+    if (picked.includes(task)) continue;
+    picked.push(task);
+    if (typeof x.minutes === 'number' && x.minutes > 0) minutes[task.id] = Math.min(480, Math.max(5, Math.round(x.minutes)));
+  }
+  if (!picked.length) return fail('no open one-off tasks with these ids');
+  const { meetings } = await busyOn(at, open);
+  const plan = planDay({ picked, open, meetings, day: at, now, minutes });
+  const done = await applyTimes(plan.changes);
+  const result = {
+    calendar: await calendarNote(),
+    placed: done.map((c) => ({ id: c.id, title: c.title, when: localStamp(c.to) })),
+    did_not_fit: plan.left.length ? plan.left.map((t) => ({ id: t.id, title: t.title })) : undefined,
+    skipped: skipped.length ? skipped : undefined,
+  };
+  if (!done.length) return ok(result);
+  const first = done[0];
+  return ok(result, {
+    toolUseId,
+    kind: 'planned',
+    taskId: first.id,
+    title: done.map((c) => `${localStamp(c.to).slice(11)} ${c.title}`).join('\n').slice(0, 600),
+    detail: formatDayHeader(at, now),
+    undo: { type: 'times', changes: done },
+  });
+}
+
+const BULK = ['move_to_day', 'clear_time', 'complete', 'skip', 'delete', 'set_list', 'important', 'not_important'] as const;
+
+async function bulkChange(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const what = BULK.find((x) => x === a.change);
+  if (!what) return fail(`change must be one of ${BULK.join(', ')}`);
+  const ids = [...new Set(Array.isArray(a.ids) ? a.ids.filter((x): x is string => typeof x === 'string') : [])].slice(0, 100);
+  const target = dayArg(a.day);
+  if (what === 'move_to_day' && !target) return fail('move_to_day needs day, YYYY-MM-DD');
+  const list = what === 'set_list' ? await validList(a.list_id) : null;
+  if (what === 'set_list' && !list) return fail(`unknown list_id ${a.list_id}`);
+
+  const undo: UndoData[] = [];
+  const changed: Task[] = [];
+  const failed: { id: string; error: string }[] = [];
+  for (const id of ids) {
+    const t = await getTask(id);
+    const snap = t && (await snapshotTask(id));
+    if (!t || !snap) {
+      failed.push({ id, error: 'no such task' });
+      continue;
+    }
+    if (what === 'skip' && (t.repeatRule === 'none' || t.remindAt == null)) {
+      failed.push({ id, error: 'not a repeating task' });
+      continue;
+    }
+    if (what === 'clear_time' && t.repeatRule !== 'none') {
+      failed.push({ id, error: 'repeating; use update_task to change its schedule' });
+      continue;
+    }
+    if (what === 'move_to_day') {
+      const src = new Date(t.snoozeAt ?? t.remindAt ?? atTime(Date.now(), 9).getTime());
+      await rescheduleTask(t, atTime(startOfDay(readDay(target!)!), src.getHours(), src.getMinutes()).getTime());
+    } else if (what === 'clear_time') await updateTask(id, { remindAt: null });
+    else if (what === 'complete') await completeTask(id);
+    else if (what === 'skip') await skipOccurrence(id);
+    else if (what === 'delete') await deleteTask(id);
+    else if (what === 'set_list') await updateTask(id, { list: list! });
+    else await updateTask(id, { priority: what === 'important' ? 1 : 0 });
+    changed.push(t);
+    undo.push({
+      type: 'snapshot',
+      snap,
+      fields: { title: t.title, notes: t.notes, list: t.list, repeatRule: t.repeatRule, priority: t.priority, preRemindMin: t.preRemindMin },
+    });
+  }
+  if (!changed.length) return fail(`nothing changed: ${JSON.stringify(failed.slice(0, 10))}`);
+  const c = tr().chat;
+  return ok(
+    { changed: changed.length, failed: failed.length ? failed : undefined },
+    {
+      toolUseId,
+      kind: 'bulk',
+      taskId: changed[0].id,
+      title: changed.length > 3 ? `${changed.slice(0, 3).map((t) => t.title).join(', ')}…` : changed.map((t) => t.title).join(', '),
+      detail: `${c.bulkKinds[what]}: ${changed.length}`,
+      undo: { type: 'batch', items: undo },
+    },
+  );
+}
+
+/** Steps the task screen offers (src/app/task/[id].tsx). */
+const NAG = [0, 5, 10, 30];
+
+async function setNagging(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const id = str(a.id);
+  const task = id ? await getTask(id) : null;
+  if (!task) return fail(`no task with id ${a.id}`);
+  const every = Number(a.every_min);
+  if (!NAG.includes(every)) return fail('every_min must be 0 (off), 5, 10 or 30');
+  if (every && task.remindAt == null) return fail('the task has no time: set remind_at first');
+  await updateTask(task.id, { nagMin: every || null });
+  return ok(
+    { ok: true, every_min: every },
+    { toolUseId, kind: 'nagging', taskId: task.id, title: task.title, detail: every ? tr().nag.every(every) : tr().nag.off, undo: { type: 'nag', id: task.id, nagMin: task.nagMin } },
+  );
+}
+
+async function listUpdate(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const id = await validList(a.list_id);
+  const list = (await listLists()).find((l) => l.id === id);
+  if (!list) return fail(`unknown list_id ${a.list_id}`);
+  const name = str(a.name)?.slice(0, 60) ?? list.name;
+  const icon = typeof a.icon === 'string' && (LIST_ICONS as readonly string[]).includes(a.icon) ? a.icon : list.icon;
+  await updateList(list.id, { name, color: list.color, icon });
+  return ok(
+    { updated_list: { id: list.id, name } },
+    { toolUseId, kind: 'listUpdated', target: 'list', taskId: list.id, title: name, detail: '', undo: { type: 'list_fields', list } },
+  );
+}
+
+async function listDelete(a: Input, toolUseId: string): Promise<ToolOutcome> {
+  const id = await validList(a.list_id);
+  const list = (await listLists()).find((l) => l.id === id);
+  if (!list) return fail(`unknown list_id ${a.list_id}`);
+  if (list.id === INBOX_ID) return fail('the inbox cannot be deleted');
+  const taskIds = await listByIdTasks(list.id);
+  await deleteList(list.id);
+  return ok(
+    { deleted_list: list.name, tasks_moved_to_inbox: taskIds.length },
+    { toolUseId, kind: 'listDeleted', target: 'list', taskId: list.id, title: list.name, detail: '', undo: { type: 'list_restore', list, taskIds } },
+  );
+}
+
+/** How regularly repeating tasks get done: counts and streaks from the completion history. */
+async function habitStats(a: Input): Promise<ToolOutcome> {
+  const days = Math.min(365, Math.max(7, typeof a.days === 'number' ? Math.round(a.days) : 30));
+  const now = Date.now();
+  const query = str(a.query)?.toLowerCase();
+  const habits = (await listAllOpen()).filter((t) => t.repeatRule !== 'none' && (!query || t.title.toLowerCase().includes(query)));
+  const all = await listCompletions(startOfDay(now - (days - 1) * DAY).getTime(), now + 1, 5000);
+  return ok({
+    days,
+    habits: habits.slice(0, 30).map((t) => {
+      const done = all.filter((c) => c.taskId === t.id).map((c) => day(c.doneAt));
+      const set = new Set(done);
+      // Today still open does not break the run.
+      let streak = 0;
+      for (let d = startOfDay(now); ; d = addDays(d, -1)) {
+        if (set.has(day(d.getTime()))) streak++;
+        else if (day(d.getTime()) !== day(now)) break;
+      }
+      return { id: t.id, title: t.title, repeat: taskView(t).repeat, done: done.length, last_done: done.at(-1) ?? null, days_in_a_row: streak };
+    }),
+  });
+}
+
+/** Screens the assistant can offer; the chat shows a card that opens it. */
+export const SCREENS = {
+  today: '/',
+  upcoming: '/upcoming',
+  lists: '/all',
+  week: '/week',
+  journal: '/journal',
+  stats: '/stats',
+  memory: '/memory',
+  settings: '/settings',
+  account: '/account',
+  plan_day: '/plan?mode=day',
+  broken_day: '/plan?mode=rescue',
+} as const;
+export type ScreenName = keyof typeof SCREENS;
+
+function openScreen(a: Input, toolUseId: string): ToolOutcome {
+  const name = str(a.screen);
+  if (!name || !Object.hasOwn(SCREENS, name)) return fail(`screen must be one of ${Object.keys(SCREENS).join(', ')}`);
+  return ok(
+    { shown: 'a card that opens this screen when tapped' },
+    { toolUseId, kind: 'openScreen', target: 'screen', taskId: name, title: tr().chat.screens[name as ScreenName], detail: '', undo: { type: 'none' } },
+  );
 }
