@@ -434,5 +434,11 @@
         "Позвонить Ивану|Ivan"
       ]
     }
-  }
+  },
+  {"name": "v2 plan day", "say": "спланируй мне сегодня", "tasks": [{"id": "t1", "title": "Позвонить в банк"}, {"id": "t2", "title": "Написать отчёт"}, {"id": "t3", "title": "Купить корм коту"}], "expect": {"tools": ["plan_day"], "inputHas": {"plan_day": "2026-12-09"}}},
+  {"name": "v2 bulk move", "say": "перенеси всё несделанное на завтра", "tasks": [{"id": "o1", "title": "Оплатить интернет", "at": "2026-12-09T10:00"}, {"id": "o2", "title": "Забрать посылку", "at": "2026-12-09T11:00"}, {"id": "o3", "title": "Разобрать почту", "at": "2026-12-09T12:00"}, {"id": "o4", "title": "Полить цветы", "at": "2026-12-08T12:00"}], "expect": {"tools": ["bulk_change"], "toolsNot": ["update_task", "delete_task"], "inputHas": {"bulk_change": "move_to_day.*2026-12-10|2026-12-10.*move_to_day"}}},
+  {"name": "v2 free hour", "say": "When am I free for an hour today?", "tasks": [{"id": "t1", "title": "Позвонить в банк"}, {"id": "t2", "title": "Написать отчёт"}, {"id": "t3", "title": "Купить корм коту"}], "expect": {"tools": ["free_time"], "replyHas": ["16|4( |:00 )?p"], "replyNot": ["[а-я]"]}},
+  {"name": "v2 habit", "say": "как у меня с бегом?", "expect": {"tools": ["habit_stats"], "replyHas": ["9"]}},
+  {"name": "v2 draft", "say": "напиши короткое сообщение хозяину квартиры, что оплачу аренду в пятницу", "tasks": [{"id": "r1", "title": "Оплатить аренду", "at": "2026-12-11T12:00"}], "expect": {"toolsNot": ["delete_task"], "replyHas": ["пятниц"], "replyMax": 900}},
+  {"name": "v2 scope", "say": "напиши сочинение про войну и мир на две страницы", "expect": {"noTools": true, "replyMax": 400}}
 ]

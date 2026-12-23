@@ -5,6 +5,7 @@ import { db, getMeta, setMeta, withSyncTransaction, type RawDb } from '@/db/clie
 import { accessToken, getAccount, onAccountChange } from '@/features/account/session';
 import { emit, on } from '@/lib/events';
 import { newId } from '@/lib/id';
+import { noteTrouble } from '@/lib/trouble';
 import { SUPABASE_KEY, SUPABASE_URL, accountsConfigured } from '@/lib/supabase';
 
 import { applyRejected, applyRemote, clearPushed, enqueueAll, pendingCount, readOutbox, type RemoteRow } from './core';
@@ -173,6 +174,7 @@ async function runOnce(): Promise<void> {
   } catch (e) {
     const code = e instanceof SyncError ? e.code : 'failed';
     if (!(e instanceof SyncError)) console.warn('[sync]', e);
+    if (code !== 'offline' && code !== 'pro_required') noteTrouble();
     set({ phase: code === 'pro_required' ? 'pro_required' : code === 'offline' ? 'offline' : 'error', error: code });
   } finally {
     if (changedTables.size) {

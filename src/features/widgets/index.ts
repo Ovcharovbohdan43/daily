@@ -6,6 +6,7 @@ import { GRACE_MS, lateness } from '@/features/tasks/lateness';
 import { completeTask, getTask, listDoneToday, listToday } from '@/features/tasks/repository';
 import type { Task } from '@/features/tasks/types';
 import { onLangChange, tr } from '@/i18n';
+import { atMovedTime } from '@/features/tasks/moved';
 import { addDays, endOfDay, formatFullDate, formatTime, isSameDay, startOfDay } from '@/lib/dates';
 import { on } from '@/lib/events';
 import type { TodayProps, TodayTask } from '@/widgets/today';
@@ -16,7 +17,7 @@ import type { TodayProps, TodayTask } from '@/widgets/today';
  *
  * Flow: reconcile (complete the tasks ticked in the widget, if they are still the same occurrence)
  * then publish a fresh timeline: now, every later task time today and the end of its grace (so a task
- * turns orange when it is due and red when it becomes overdue), and midnight (the next day's list).
+ * turns orange when it is due and back to grey hours later), and midnight (the next day's list).
  */
 
 type Widgets = typeof import('@/widgets/today');
@@ -90,7 +91,9 @@ async function reconcile(keys: string[], handled: Set<string>): Promise<void> {
     const at = key.lastIndexOf('@');
     if (at <= 0) continue;
     const id = key.slice(0, at);
-    const task = await getTask(id);
+    const saved = await getTask(id);
+    // The widget shows a moved occurrence at its moved time.
+    const task = saved && atMovedTime(saved, Date.now());
     if (!task || task.doneAt != null || taskKey(task) !== key) continue;
     await completeTask(id, task.remindAt ?? undefined);
   }

@@ -198,7 +198,7 @@ export default function WeekScreen() {
                   router.push({ pathname: '/list/[id]', params: { id: 'overdue' } });
                 }}
                 style={({ pressed }) => [styles.card, styles.openRow, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
-                <Icon name="exclamationmark.circle.fill" size={18} color="danger" />
+                <Icon name="clock.arrow.circlepath" size={18} color="textSecondary" />
                 <AppText style={styles.flex}>{t.rituals.week.leftOpen(data.open)}</AppText>
                 <Icon name="chevron.right" size={13} color="textSecondary" />
               </Pressable>

@@ -19,7 +19,7 @@ const SWEEP = 1100;
 const GLINT_W = 110;
 
 /**
- * Light in `color` (yellow when just late, red when overdue) that runs across a late card every 5 seconds. Sits under the card's
+ * Light in `color` that runs across a late card every 5 seconds. Sits under the card's
  * content (touch-transparent). Off when the system asks for reduced motion.
  */
 export function OverdueGlint({ color }: { color: string }) {

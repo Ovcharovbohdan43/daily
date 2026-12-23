@@ -135,7 +135,7 @@ function smartHint(key: SmartKey, c: Counts, doneTodayCount: number, listCount: 
     case 'important':
       return c.important > 0 ? { text: h.importantSome, color: 'textSecondary' } : { text: h.importantNone, color: 'textSecondary' };
     case 'overdue':
-      return c.overdue > 0 ? { text: h.overdueSome, color: 'danger' } : { text: h.overdueNone, color: 'success' };
+      return c.overdue > 0 ? { text: h.overdueSome, color: 'textSecondary' } : { text: h.overdueNone, color: 'success' };
     case 'all':
       return { text: h.inLists(listCount), color: 'textSecondary' };
   }
@@ -145,11 +145,10 @@ function SmartCard({ id, count, hint }: { id: SmartKey; count: number | undefine
   const theme = useTheme();
   const s = SMART[id];
   const n = count ?? 0;
-  // Nothing overdue is good news: the card turns green and shows a check instead of the alarm.
+  // Nothing overdue is good news: the card turns green and shows a check.
   const calm = id === 'overdue' && n === 0;
   // «Сегодня» wears the app's accent (the one chosen in Settings), so it matches the «+» and the tabs.
   const color = calm ? theme.success : id === 'today' ? theme.accent : s.color;
-  const alert = id === 'overdue' && n > 0;
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/list/[id]', params: { id } })}
@@ -159,15 +158,14 @@ function SmartCard({ id, count, hint }: { id: SmartKey; count: number | undefine
         styles.card,
         styles.smart,
         { backgroundColor: theme.surface, transform: [{ scale: pressed ? 0.97 : 1 }] },
-        alert && { borderColor: theme.danger, borderWidth: 1 },
       ]}>
-      <Glow id={`glow_${id}`} color={color} strong={alert || (id === 'today' && n > 0)} />
+      <Glow id={`glow_${id}`} color={color} strong={id === 'today' && n > 0} />
       <View style={styles.smartTop}>
         <View style={[styles.tile, { backgroundColor: color }]}>
           <Icon name={(calm ? 'checkmark.seal.fill' : s.icon) as never} size={16} color="accentText" />
         </View>
         {/* Zero steps back: the eye goes to the cards that hold something. */}
-        <AppText style={[styles.smartNumber, { color: alert ? theme.danger : n === 0 ? theme.textSecondary : theme.text }, n === 0 && styles.zero]}>
+        <AppText style={[styles.smartNumber, { color: n === 0 ? theme.textSecondary : theme.text }, n === 0 && styles.zero]}>
           {count == null ? ' ' : n}
         </AppText>
       </View>

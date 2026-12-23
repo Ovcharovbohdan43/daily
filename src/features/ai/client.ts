@@ -4,6 +4,7 @@ import { accessToken } from '@/features/account/session';
 import { listLists, recentTitlesByList } from '@/features/lists/repository';
 import { listMemories } from '@/features/memory/repository';
 import { getLang } from '@/i18n';
+import { noteTrouble } from '@/lib/trouble';
 
 import { hasAiConsent } from './consent';
 import { buildContext, toDrafts, type DraftTask } from './drafts';
@@ -22,6 +23,7 @@ const PHOTO_TIMEOUT_MS = 120_000;
 /**
  * daily_limit: today's abuse cap (Pro) or an old server; free_limit: the free plan's daily parses are
  * used up (offer Pro); monthly_limit: Pro's credits for the month are used up (offer a pack);
+ * rescue_pro: the free «День сломался» rebuilds are used up;
  * photo_pro: the free plan's one photo is used, photos need Pro; photo_too_large: over 8000 px or 7 MB.
  */
 export type AiErrorCode =
@@ -35,6 +37,7 @@ export type AiErrorCode =
   | 'monthly_limit'
   | 'photo_pro'
   | 'photo_too_large'
+  | 'rescue_pro'
   | 'failed';
 
 /** The server's limit answers as error codes; null when it was not a limit. */
@@ -55,6 +58,7 @@ export class AiError extends Error {
     public detail = '',
   ) {
     super(detail || code);
+    noteTrouble();
   }
 }
 

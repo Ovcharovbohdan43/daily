@@ -2,7 +2,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 
 import { adminClient, isEvalRequest, json, maybeCleanupUsage, userFromRequest } from '../_shared/auth.ts';
 import { available, CREDIT_MICROS, freeLeft, modelCostMicros, PAYWALL_ON, proForAi, spend, spendFree } from '../_shared/wallet.ts';
-import { LOOSE_TOOLS, SYSTEM_PROMPT, TOOLS } from './prompt.ts';
+import { LOOSE_TOOLS, MORE_PROMPT, MORE_TOOLS, SYSTEM_PROMPT, TOOLS } from './prompt.ts';
 
 /**
  * Planner chat: one model turn per request. The app owns the conversation and the tasks:
@@ -230,7 +230,9 @@ async function withToolsFallback<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-function params(messages: Anthropic.Beta.BetaMessageParam[], model: string) {
+/** `more`: the app sent «x-app-tools: 2», so it can run MORE_TOOLS. Older builds get exactly what they always got. */
+function params(messages: Anthropic.Beta.BetaMessageParam[], model: string, more: boolean) {
+  const base = looseTools ? LOOSE_TOOLS : TOOLS;
   return {
     model,
     max_tokens: 8000, // thinking plus a short phone reply; long texts are out of scope
@@ -243,8 +245,8 @@ function params(messages: Anthropic.Beta.BetaMessageParam[], model: string) {
     thinking: { type: 'adaptive' as const, block_binding: { prefix_mismatch_behavior: 'drop_block' as const } },
     output_config: { effort: EFFORT },
     cache_control: { type: 'ephemeral' as const }, // caches the growing conversation between tool rounds
-    system: [{ type: 'text' as const, text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' as const, ttl: PREFIX_TTL } }],
-    tools: (looseTools ? LOOSE_TOOLS : TOOLS) as unknown as Anthropic.Beta.BetaToolUnion[],
+    system: [{ type: 'text' as const, text: more ? `${SYSTEM_PROMPT}\n\n${MORE_PROMPT}` : SYSTEM_PROMPT, cache_control: { type: 'ephemeral' as const, ttl: PREFIX_TTL } }],
+    tools: (more ? [...base, ...MORE_TOOLS] : base) as unknown as Anthropic.Beta.BetaToolUnion[],
     messages,
   };
 }
@@ -297,6 +299,7 @@ Deno.serve(async (req) => {
     return json({ error: 'bad_request' }, 400);
   }
 
+  const more = Number(req.headers.get('x-app-tools') ?? 1) >= 2;
   const evalModel = req.headers.get('x-eval-model') ?? '';
   const model = isEval && EVAL_MODELS.has(evalModel) ? evalModel : MODEL;
 
@@ -341,7 +344,7 @@ Deno.serve(async (req) => {
 
   if (!(req.headers.get('accept') ?? '').includes('text/event-stream')) {
     try {
-      const response = await withToolsFallback(() => anthropic.beta.messages.create(params(messages, model)));
+      const response = await withToolsFallback(() => anthropic.beta.messages.create(params(messages, model, more)));
       logUsage(userId, response);
       if (userId) await Promise.all([addUnits(userId, response), charge(response)]);
       return json({ content: response.content, stop_reason: response.stop_reason, remaining, credits });
@@ -358,7 +361,7 @@ Deno.serve(async (req) => {
       try {
         // The grammar error comes before any text, so a retry never repeats streamed words.
         const final = await withToolsFallback(() => {
-          const stream = anthropic.beta.messages.stream(params(messages, model));
+          const stream = anthropic.beta.messages.stream(params(messages, model, more));
           stream.on('text', (t) => send('text', { t }));
           return stream.finalMessage();
         });

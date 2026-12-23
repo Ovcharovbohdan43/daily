@@ -20,7 +20,7 @@ import { ProgressRing } from './progress-ring';
 
 /**
  * Day dashboard: the day card (progress ring, streak, this week at a glance), next reminder with a
- * live countdown, overdue alert.
+ * live countdown, how many tasks were not done in time.
  */
 export function TodaySummary({
   now,
@@ -143,15 +143,15 @@ export function TodaySummary({
       {overdue > 0 ? (
         <Pressable
           onPress={() => router.push({ pathname: '/list/[id]', params: { id: 'overdue' } })}
-          style={({ pressed }) => [styles.card, styles.alert, { backgroundColor: `${theme.danger}1F`, opacity: pressed ? 0.7 : 1 }]}>
-          <View style={[styles.alertIcon, { backgroundColor: theme.danger }]}>
-            <Icon name="exclamationmark" size={13} color="accentText" />
+          style={({ pressed }) => [styles.card, styles.alert, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
+          <View style={[styles.alertIcon, { backgroundColor: theme.surfaceMuted }]}>
+            <Icon name="clock.arrow.circlepath" size={13} color="textSecondary" />
           </View>
-          <AppText variant="bodyStrong" style={styles.flex} color="danger">
+          <AppText variant="bodyStrong" style={styles.flex}>
             {t.today.overdueCount(overdue)}
           </AppText>
-          <View style={[styles.alertAction, { backgroundColor: theme.danger }]}>
-            <AppText variant="caption" color="accentText" style={styles.alertActionText}>
+          <View style={[styles.alertAction, { backgroundColor: theme.surfaceMuted }]}>
+            <AppText variant="caption" style={styles.alertActionText}>
               {t.today.review}
             </AppText>
           </View>

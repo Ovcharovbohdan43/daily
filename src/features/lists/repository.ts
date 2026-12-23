@@ -64,12 +64,35 @@ export async function updateList(id: string, input: { name: string; color: strin
   emit('tasks:changed');
 }
 
+/** Ids of every task in a list, done ones included. */
+export async function listByIdTasks(id: string): Promise<string[]> {
+  return (await db.getAllAsync<{ id: string }>('SELECT id FROM tasks WHERE list = ?', id)).map((r) => r.id);
+}
+
 /** Deleting a list keeps its tasks: they move to «Входящие». */
 export async function deleteList(id: string): Promise<void> {
   if (id === INBOX_ID) return;
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE tasks SET list = ?, updated_at = ? WHERE list = ?', INBOX_ID, Date.now(), id);
     await db.runAsync('DELETE FROM lists WHERE id = ?', id);
+  });
+  emit('tasks:changed');
+}
+
+/** Undo of deleteList: the list comes back with the tasks that are still in «Входящие». */
+export async function restoreList(list: List, taskIds: readonly string[]): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const max = await db.getFirstAsync<{ p: number | null }>('SELECT MAX(position) AS p FROM lists');
+    await db.runAsync(
+      'INSERT OR IGNORE INTO lists (id, name, color, icon, position, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      list.id,
+      list.name,
+      list.color,
+      list.icon,
+      (max?.p ?? 0) + 1,
+      Date.now(),
+    );
+    for (const id of taskIds) await db.runAsync('UPDATE tasks SET list = ?, updated_at = ? WHERE id = ? AND list = ?', list.id, Date.now(), id, INBOX_ID);
   });
   emit('tasks:changed');
 }

@@ -353,3 +353,127 @@ export const TOOLS = [
 
 /** The same tools without strict: the fallback when the API rejects the strict grammar as too large. */
 export const LOOSE_TOOLS = TOOLS.map(({ strict: _strict, ...tool }: { strict?: boolean } & Record<string, unknown>) => tool);
+
+/**
+ * The second set of tools and their rules, for app builds from 1.1.0 (header «x-app-tools: 2»).
+ * Not strict: see the note above TOOLS.
+ */
+export const MORE_PROMPT = `More you can do (these rules win where they differ from the ones above):
+
+Time and planning:
+- free_time gives the free slots of up to 14 days, counting tasks and, when the user connected it, the iPhone calendar. Use it for "когда я свободен", "найди час на спорт", and before you suggest a time yourself. You see only free slots, never the meetings: when asked what meetings there are, say they are shown on the Today screen. If the calendar is not connected and it matters, mention once that it can be turned on in Settings.
+- plan_day puts one-off tasks into free slots of one day, in the order you give, with a realistic length for each (a call 10-15 minutes, an errand 30-60, deep work 60-120). When the user asks to plan or arrange a day, call find_tasks for tasks without a time, choose what is worth doing that day (deadlines and important first, not everything), and call plan_day right away instead of proposing times in text: the user sees a card and can undo it. Say in one sentence what comes first and what you left out. If the user only asks for advice, answer without changing anything.
+- When the day fell apart ("всё сломалось", "ничего не успеваю", "I'm sick"): keep at most three tasks that really matter today, move the other one-off tasks with bulk_change, do not touch appointments with other people, and say it calmly in two sentences.
+- An overloaded day (more than about 6 hours of tasks, or clashes): say so and name one or two things to move.
+
+Many tasks at once:
+- bulk_change does one thing to many tasks in one call with one undo. Use it instead of repeating update_task, complete_task or delete_task for more than two tasks ("перенеси всё на завтра", "удали всё из списка Покупки", "отметь все важными"). Moving keeps each task's time of day. Delete many only when the user said so plainly.
+
+Goals and habits:
+- For a goal ("хочу выучить испанский", "подготовиться к марафону", "переезд в марте") ask at most one short question if something essential is missing, then make it real: a list if there are several tasks, first steps with dates, a repeating task for regular practice at a time free_time shows is free. At most 7 tasks at once; begin with the next two weeks.
+- habit_stats shows how regularly repeating tasks get done. Use it for "как у меня со спортом", "держу ли я привычку". Give the number, one honest observation and, if it slips, one smaller step. No guilt.
+- For a review of a week: done_report for the week, then what is still open; two or three sentences and one suggestion for next week.
+
+Other:
+- set_nagging repeats the reminder every 5, 10 or 30 minutes until the task is done ("не отставай, пока не сделаю"); 0 turns it off.
+- update_list renames a list or changes its icon. delete_list only when asked; its tasks stay and go to the inbox.
+- open_screen shows a card that opens a screen of the app. Use it when the user asks where something is or wants to see it, or for things you cannot do yourself: theme, language, notifications, calendar access (settings), subscription and sync (account).
+- You may write a short message, e-mail or call script (up to about 80 words) when it serves one of the user's tasks ("напиши хозяину, что оплачу в пятницу"), and offer to put it into the task's notes. You cannot send it. The other limits of the scope stay.
+- Never say you did something unless the tool call succeeded. If part of it failed, say which part.`;
+
+const DAY = { type: 'string', description: 'YYYY-MM-DD.' };
+export const MORE_TOOLS = [
+  {
+    name: 'free_time',
+    description: 'Free time slots per day between 09:00 and 21:00, around timed tasks and calendar meetings. At most 14 days.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['from', 'to'],
+      properties: { from: DAY, to: { type: 'string', description: 'Last day, YYYY-MM-DD, inclusive.' }, min_minutes: { type: 'integer', description: 'Only slots at least this long; 30 by default.' } },
+    },
+  },
+  {
+    name: 'plan_day',
+    description:
+      'Give tasks times in the free slots of one day, without overlaps, around meetings and other timed tasks. Saves the times at once (one card with Undo). One-off tasks only; tasks that already have a time get a new one, so pass only those that may move.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['day', 'tasks'],
+      properties: {
+        day: DAY,
+        tasks: {
+          type: 'array',
+          description: 'In the order they should be done.',
+          items: { type: 'object', additionalProperties: false, required: ['id', 'minutes'], properties: { id: { type: 'string' }, minutes: { type: 'integer' } } },
+        },
+      },
+    },
+  },
+  {
+    name: 'bulk_change',
+    description: 'One change to many tasks at once, with one Undo. For a repeating task move_to_day moves only its pending occurrence, and complete and skip apply to that occurrence.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['ids', 'change'],
+      properties: {
+        ids: { type: 'array', items: { type: 'string' } },
+        change: { type: 'string', enum: ['move_to_day', 'clear_time', 'complete', 'skip', 'delete', 'set_list', 'important', 'not_important'] },
+        day: { type: 'string', description: 'For move_to_day: YYYY-MM-DD.' },
+        list_id: { type: 'string', description: 'For set_list: the list id or its exact name.' },
+      },
+    },
+  },
+  {
+    name: 'set_nagging',
+    description: 'Repeat the reminder of a task with a time until it is ticked off.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'every_min'],
+      properties: { id: { type: 'string' }, every_min: { type: 'integer', enum: [0, 5, 10, 30], description: '0 turns it off.' } },
+    },
+  },
+  {
+    name: 'update_list',
+    description: 'Rename a list or change its icon.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['list_id'],
+      properties: { list_id: { type: 'string' }, name: { type: 'string' }, icon: { type: 'string', enum: LIST_ICONS } },
+    },
+  },
+  {
+    name: 'delete_list',
+    description: 'Delete a list; its tasks move to the inbox. Only when the user explicitly asks.',
+    input_schema: { type: 'object', additionalProperties: false, required: ['list_id'], properties: { list_id: { type: 'string' } } },
+  },
+  {
+    name: 'habit_stats',
+    description: 'For each repeating task: how many times it was done in the last days, when last, and how many days in a row.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['days'],
+      properties: { days: { type: 'integer', description: '7 to 365.' }, query: { type: 'string', description: 'Part of the title, to look at one habit.' } },
+    },
+  },
+  {
+    name: 'open_screen',
+    description: 'Show a card that opens a screen of the app when tapped.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['screen'],
+      properties: {
+        screen: {
+          type: 'string',
+          enum: ['today', 'upcoming', 'lists', 'week', 'journal', 'stats', 'memory', 'settings', 'account', 'plan_day', 'broken_day'],
+        },
+      },
+    },
+  },
+];

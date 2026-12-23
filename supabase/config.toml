@@ -19,6 +19,10 @@ verify_jwt = false
 # The function checks the user's token itself.
 verify_jwt = false
 
+[functions.plan-day]
+# The function checks the user's token itself.
+verify_jwt = false
+
 [functions.sync-purchases]
 # The function checks the user's token itself.
 verify_jwt = false

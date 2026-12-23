@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -15,11 +15,15 @@ import { AddButton } from '@/components/fab';
 import { listStyles, Screen } from '@/components/screen';
 import { SettingsButton } from '@/components/settings-button';
 import { SwipeableTaskRow } from '@/components/swipeable-task-row';
+import { ComebackCard, MeetingsList, PlanActions } from '@/components/today-plan';
 import { TodaySummary } from '@/components/today-summary';
 import { UpdateCard } from '@/components/update-card';
 import { Illustrations, Ratio } from '@/constants/images';
 import { Radius, Spacing } from '@/constants/theme';
 import { getMeta, setMeta } from '@/db/client';
+import { useMeetings } from '@/features/calendar/calendar';
+import { endComeback, useComeback } from '@/features/comeback/comeback';
+import { pickOne } from '@/features/comeback/pick';
 import { useLiveQuery, useNow } from '@/features/tasks/hooks';
 import { askMoveOverdue } from '@/features/tasks/actions';
 import { lateness } from '@/features/tasks/lateness';
@@ -41,6 +45,13 @@ export default function TodayScreen() {
   const dayEnd = endOfDay(now).getTime();
   const data = useLiveQuery(useCallback(() => listToday(dayEnd), [dayEnd]));
   const doneToday = useLiveQuery(useCallback(() => listDoneToday(now), [now]));
+  const meetings = useMeetings(now);
+  /** After two days away: only this task is shown. */
+  const comeback = useComeback();
+  const one = useMemo(() => (comeback && data ? pickOne(data, now) : null), [comeback, data, now]);
+  useEffect(() => {
+    if (comeback && data && !one) endComeback();
+  }, [comeback, data, one]);
   const [view, setView] = useState<View_>('list');
   /** The user's own choice; null = automatic (open for a few, folded for many). */
   const [doneOpenPref, setDoneOpenPref] = useState<boolean | null>(null);
@@ -105,12 +116,25 @@ export default function TodayScreen() {
   const header = (
     <View>
       <TodaySummary now={now} remaining={data?.length} overdue={overdueNow} onAllDone={celebrate} />
+      <PlanActions now={now} canPlace={noTime.length > 0 || overdue.length > 0} canRescue={(data?.length ?? 0) > 1} />
+      {view === 'list' ? <MeetingsList meetings={meetings} now={now} /> : null}
       <UpdateCard />
       <DumpTip />
       {/* Nothing left open, but things were done today: a small note, the day card already says it. */}
       {view === 'list' && data && data.length === 0 && done.length > 0 ? <AllDoneNote /> : null}
     </View>
   );
+
+  if (one) {
+    return (
+      <Screen action={<SettingsButton />} title={t.today.title} subtitle={subtitle}>
+        <ScrollView contentContainerStyle={listStyles.content}>
+          <ComebackCard task={one} now={now} />
+        </ScrollView>
+        <AddButton />
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -146,7 +170,7 @@ export default function TodayScreen() {
                 <AppText variant="section" color="textSecondary" style={listStyles.sectionHeader}>
                   {t.today.schedule}
                 </AppText>
-                <DayTimeline tasks={timedToday} now={now} />
+                <DayTimeline tasks={timedToday} meetings={meetings} now={now} />
               </>
             ) : null}
           </View>
@@ -170,11 +194,11 @@ function SectionHeader({ title, count, overdue }: { title: string; count: number
   const theme = useTheme();
   return (
     <View style={[listStyles.sectionHeader, headerStyles.row]}>
-      <AppText variant="section" color={overdue ? 'danger' : 'textSecondary'}>
+      <AppText variant="section" color="textSecondary">
         {title}
       </AppText>
-      <View style={[headerStyles.count, { backgroundColor: overdue ? `${theme.danger}26` : theme.surfaceMuted }]}>
-        <AppText variant="caption" color={overdue ? 'danger' : 'textSecondary'} style={headerStyles.countText}>
+      <View style={[headerStyles.count, { backgroundColor: theme.surfaceMuted }]}>
+        <AppText variant="caption" color="textSecondary" style={headerStyles.countText}>
           {count}
         </AppText>
       </View>

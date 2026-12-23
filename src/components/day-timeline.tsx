@@ -3,10 +3,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { LATE_COLOR, lateness } from '@/features/tasks/lateness';
+import type { Meeting } from '@/features/calendar/meetings';
 import type { Task } from '@/features/tasks/types';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { formatTime, isSameDay } from '@/lib/dates';
+import { endOfDay, formatTime, isSameDay, startOfDay } from '@/lib/dates';
 
 import { AppText } from './app-text';
 import { Icon } from './icon';
@@ -20,14 +21,20 @@ const PAD = 12;
 /**
  * Vertical hour rail for today's timed tasks. Free windows are visible at a glance,
  * the red line with the current time marks «now» and the hours already gone are shaded.
- * Overlapping tasks split into side-by-side columns.
+ * Overlapping tasks split into side-by-side columns. Meetings from the calendar lie under the tasks,
+ * as long as they really last.
  */
-export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
+export function DayTimeline({ tasks, meetings, now }: { tasks: Task[]; meetings: Meeting[]; now: number }) {
   const theme = useTheme();
   const t = useT();
   const timed = tasks.filter((x) => x.remindAt != null && isSameDay(x.remindAt, now)).sort((a, b) => a.remindAt! - b.remindAt!);
 
-  const hours = timed.map((x) => new Date(x.remindAt!).getHours());
+  // A meeting that runs past midnight is cut to this day.
+  const day0 = startOfDay(now).getTime();
+  const day1 = endOfDay(now).getTime();
+  const events = meetings.filter((m) => !m.allDay).map((m) => ({ ...m, start: Math.max(m.start, day0), end: Math.min(m.end, day1) }));
+
+  const hours = [...timed.map((x) => x.remindAt!), ...events.flatMap((m) => [m.start, Math.max(m.start, m.end - 1)])].map((x) => new Date(x).getHours());
   const nowHour = new Date(now).getHours();
   const startHour = Math.min(8, nowHour, ...hours);
   const endHour = Math.max(20, Math.min(23, nowHour + 1), ...hours.map((h) => Math.min(h + 1, 23)));
@@ -76,6 +83,19 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
         <View key={`h${i}`} style={[styles.halfLine, { top: PAD + i * HOUR_H + HOUR_H / 2, borderColor: theme.border }]} />
       ))}
 
+      {events.map((m) => {
+        const top = topOf(m.start);
+        return (
+          <View
+            key={m.key}
+            style={[styles.meeting, { top: PAD + top, height: Math.max(20, topOf(m.end) - top), backgroundColor: theme.surfaceMuted, borderColor: m.color ?? theme.border }]}>
+            <AppText variant="caption" color="textSecondary" style={styles.meetingText} numberOfLines={1}>
+              {`${formatTime(m.start)} ${m.title}`}
+            </AppText>
+          </View>
+        );
+      })}
+
       {placed.map(({ task, top, col }) => {
         const done = task.doneAt != null;
         const late = done ? null : lateness(task.remindAt, now);
@@ -108,7 +128,7 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
                 </View>
                 <AppText variant="caption" style={[styles.time, { color: late ? theme[LATE_COLOR[late]] : theme.textSecondary }]}>
                   {formatTime(task.remindAt!)}
-                  {late ? ` · ${late === 'overdue' ? t.today.overdueSuffix : t.today.lateSuffix}` : ''}
+                  {late ? ` · ${late === 'overdue' ? t.today.missed : t.today.lateSuffix}` : ''}
                 </AppText>
               </View>
             </View>
@@ -116,7 +136,7 @@ export function DayTimeline({ tasks, now }: { tasks: Task[]; now: number }) {
         );
       })}
 
-      {timed.length === 0 ? (
+      {timed.length === 0 && events.length === 0 ? (
         <View style={[styles.empty, { top: PAD + Math.max(0, nowTop) + 12 }]} pointerEvents="none">
           <AppText variant="caption" color="textSecondary">
             {t.today.timelineEmpty}
@@ -146,6 +166,8 @@ const styles = StyleSheet.create({
   hourGone: { fontWeight: '400', opacity: 0.7 },
   hourLine: { flex: 1, height: StyleSheet.hairlineWidth, marginLeft: Spacing.sm },
   halfLine: { position: 'absolute', left: LABEL_W + Spacing.sm * 2, right: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderStyle: 'dashed', opacity: 0.6 },
+  meeting: { position: 'absolute', left: LABEL_W + Spacing.sm * 2, right: Spacing.sm, borderLeftWidth: 3, borderRadius: Radius.sm, paddingHorizontal: 8, paddingTop: 2, overflow: 'hidden' },
+  meetingText: { fontSize: 11, textAlign: 'right' },
   block: { position: 'absolute', height: BLOCK_H, paddingRight: 4 },
   blockInner: { flex: 1, flexDirection: 'row', borderRadius: Radius.sm + 2, overflow: 'hidden' },
   blockBar: { width: 4 },

@@ -24,6 +24,7 @@ import {
   type ReminderSettings,
 } from '@/features/reminders';
 import { useAccount } from '@/features/account/session';
+import { calendarAvailable, connectCalendar, disconnectCalendar, useCalendarState } from '@/features/calendar/calendar';
 import { ensureAiConsent, PRIVACY_URL, revokeAiConsent, SUPPORT_URL, useAiConsent } from '@/features/ai/consent';
 import type { RitualSettings } from '@/features/rituals/schedule';
 import { getRitualSettings, saveRitualSettings } from '@/features/rituals/settings';
@@ -54,6 +55,18 @@ export default function SettingsScreen() {
   const lastBackup = useLiveQuery(lastBackupAt);
   const [busy, setBusy] = useState(false);
   const aiConsent = useAiConsent();
+  const calendar = useCalendarState();
+
+  const toggleCalendar = async (on: boolean) => {
+    if (!on) return void disconnectCalendar();
+    // iOS asks only once: after a refusal the switch leads to its settings.
+    if (!(await connectCalendar())) {
+      Alert.alert(t.calendar.title, t.calendar.denied, [
+        { text: t.common.cancel, style: 'cancel' },
+        { text: t.common.openSettings, onPress: () => Linking.openSettings() },
+      ]);
+    }
+  };
 
   const toggleAiConsent = () => {
     if (!aiConsent) return void ensureAiConsent();
@@ -220,6 +233,24 @@ export default function SettingsScreen() {
             onPress={permission === 'granted' ? undefined : onPermission}
           />
         </View>
+
+        {calendarAvailable() ? (
+          <>
+            <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
+              {t.calendar.section}
+            </AppText>
+            <View style={[styles.card, { backgroundColor: theme.surface }]}>
+              <View style={styles.row}>
+                <Icon name="calendar" size={20} color="accent" />
+                <AppText style={styles.flex}>{t.calendar.toggle}</AppText>
+                <Switch value={calendar === 'on'} disabled={calendar === 'loading'} onValueChange={(v) => void toggleCalendar(v)} />
+              </View>
+            </View>
+            <AppText variant="caption" color="textSecondary" style={styles.note}>
+              {calendar === 'denied' ? t.calendar.denied : t.calendar.hint}
+            </AppText>
+          </>
+        ) : null}
 
         <AppText variant="section" color="textSecondary" style={styles.sectionTitle}>
           {t.backup.section}

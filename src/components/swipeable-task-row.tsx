@@ -19,7 +19,7 @@ import { TaskRow } from './task-row';
  * Swipe right → done (or back to work), swipe left → snooze sheet.
  * Opening the panel past the threshold triggers the action — no extra tap needed.
  */
-export function SwipeableTaskRow(props: { task: Task; now: number; timeOnly?: boolean }) {
+export function SwipeableTaskRow(props: { task: Task; now: number; timeOnly?: boolean; plain?: boolean }) {
   const { task } = props;
   const theme = useTheme();
   const t = useT();
